@@ -125,7 +125,7 @@ onBeforeUnmount(() => {
     <header class="admin-header" :class="{ 'is-scrolled': scrolled }">
       <div class="admin-header__inner">
         <div class="admin-brand">
-          <RouterLink to="/" class="brand" aria-label="CampusEvent — beranda">
+          <RouterLink to="/" class="brand" aria-label="CampusEvent beranda">
             <span class="brand__mark" aria-hidden="true">
               <svg viewBox="0 0 32 32" width="28" height="28">
                 <rect width="32" height="32" rx="9" fill="currentColor" />
@@ -368,7 +368,7 @@ onBeforeUnmount(() => {
 
 .admin-link {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   padding: 0 0.7rem;
   border-radius: var(--radius-full);
@@ -415,7 +415,7 @@ onBeforeUnmount(() => {
 
 .account__trigger {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   gap: 0.45rem;
   padding: 0.25rem 0.6rem 0.25rem 0.3rem;
@@ -492,7 +492,7 @@ onBeforeUnmount(() => {
 
 .account-menu__item {
   display: flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   padding: 0.45rem 0.7rem;
   border-radius: var(--radius-sm);
@@ -507,7 +507,7 @@ onBeforeUnmount(() => {
 
 .account-menu__logout {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   margin-top: 0.3rem;
   padding: 0.45rem 0.7rem;
   border: 0;
@@ -527,8 +527,8 @@ onBeforeUnmount(() => {
 
 .menu-toggle {
   display: none;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   flex-direction: column;
   align-items: center;
   justify-content: center;

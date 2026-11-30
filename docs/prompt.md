@@ -1829,4 +1829,49 @@ Stop after the demo events are populated and verified.
 
 Do not proceed with other UI changes.
 
-# 26 -
+# 26 - Tugas: lakukan audit sinkronisasi menyeluruh dan lanjutkan penyempurnaan frontend/UI/UX CampusEvent. Jangan hanya membuat laporan atau rekomendasi, tetapi audit, perbaiki dokumentasi yang tidak sinkron, dan implementasikan perbaikan frontend langsung pada project.
+
+Project: D:\laragon\www\campusevent | Branch: docs/architecture-amendment
+
+Sebelum bekerja, baca seluruh dokumentasi project yang relevan (REQUIREMENTS.md, ARCHITECTURE.md, RULES.md, TASKS.md, dokumentasi docs/, serta file instruksi agent). Periksa tugas asli, kesepakatan dengan dosen, referensi desain/screenshot yang tersedia, dan perubahan implementasi terbaru. Jangan menganggap ringkasan atau laporan AI sebelumnya sebagai bukti; verifikasi langsung melalui file dan kode.
+
+Gunakan antislop.md dari https://github.com/miqdadbadjuber/anti-slop/blob/main/antislop.md. Jika belum ada, ambil file raw resminya ke root project, baca seluruh isinya dan terapkan selama pengerjaan. Gunakan mode DURING (aturan diterapkan saat proses desain dan coding). Terapkan prinsip anti-AI-slop secara nyata, bukan sekadar checklist.
+
+Prioritas: sinkronisasi tugas dosen, kesepakatan, dokumentasi, implementasi dan referensi visual; pertahankan arah desain yang telah disepakati (teal #0F766E, dark #115E59, background #F8FAFC, surface #FFFFFF, text #0F172A, muted #64748B, border #E2E8F0, accent #14B8A6), tetapi jangan terpaku pada warna saja. UI harus terasa dirancang manusia, berkarakter, natural, memiliki komposisi, hierarki visual, variasi layout, typography, spacing, interaksi dan detail yang purposeful. Hindari template dashboard AI, card berlebihan, gradient tanpa tujuan, ikon dekoratif berlebihan, heading generik, layout seragam, fake statistics, copy generik dan komponen yang hanya cantik di screenshot. Gunakan screenshot/referensi desain yang telah diberikan sebagai acuan, bukan template untuk disalin mentah. Jangan menghilangkan identitas desain yang sudah disukai.
+
+Audit dan sinkronkan seluruh area: homepage, event discovery/search/filter/sort/pagination, event detail, registration dan payment flow, student account/profile, admin layout/dashboard, admin event management, registration/payment management, check-in/QR, navigation, responsive layout, loading/error/empty states, accessibility, serta konsistensi komponen. Periksa juga ketidaksesuaian kategori event demo dengan filter frontend dan perbaiki secara konsisten tanpa merusak data.
+
+Lakukan secara berurutan: audit kondisi aktual dan dokumentasi; identifikasi konflik, fitur belum selesai, UI yang belum sinkron dan bug; perbaiki dokumentasi yang memang perlu; lanjutkan implementasi frontend dari bagian yang sudah selesai tanpa mengulang pekerjaan yang benar; tuntaskan setiap bagian secara bertahap hingga seluruh area frontend relevan konsisten. Jangan hanya berhenti di homepage. Jangan mengubah scope tugas dosen atau menambahkan fitur tidak relevan.
+
+Batasan: jangan mengubah business logic backend, API contract, database schema, sistem autentikasi, OTP, reservation expiry, counter, transaksi InnoDB, SELECT FOR UPDATE, idempotency, QR token atau payment flow tanpa kebutuhan yang terbukti, alasan jelas dan persetujuan. Jangan menghapus data, menjalankan migrate:fresh, reset, restore, force push, commit atau push. Pertahankan seluruh perubahan yang sudah ada. Jangan mengganti teknologi atau melakukan refactor besar yang tidak diperlukan.
+
+Verifikasi implementasi melalui build, test yang relevan, pemeriksaan route dan interaksi, serta responsive testing minimal 360, 390, 768, 1366 dan 1440 px. Periksa overflow, navigasi, form, filter, modal, state, error, accessibility dan konsistensi visual. Jangan mengklaim pengujian berhasil jika belum dijalankan.
+
+Kerjakan langsung dan mandiri tanpa meminta konfirmasi untuk setiap perbaikan yang masih dalam scope. Jika ditemukan konflik antara tugas dosen, kesepakatan, dokumentasi dan kode, utamakan tugas serta kesepakatan yang dapat dibuktikan; catat konflik dan jangan membuat keputusan yang mengubah business logic secara sepihak.
+
+Di akhir, buat laporan ringkas berisi: status sinkronisasi; konflik yang ditemukan dan penyelesaiannya; file yang diubah; area UI/UX yang selesai diperbaiki; area yang belum selesai beserta alasannya; hasil build/test/responsive; dan status dokumentasi. Lanjutkan implementasi sampai pekerjaan dalam scope benar-benar selesai, bukan sekadar memberikan audit.
+
+Jangan commit atau push. Semua perubahan tetap di working tree agar saya yang memeriksa dan mengirimnya.
+
+# 27 - Lanjutkan pekerjaan sinkronisasi dan penyempurnaan UI/UX CampusEvent yang sebelumnya dimulai oleh AI agent lain (OpenCode), tetapi terhenti karena limit. Jangan mulai dari awal dan jangan mengulang pekerjaan yang sudah selesai.
+
+Project: D:\laragon\www\campusevent
+Branch: docs/architecture-amendment
+
+Langkah:
+
+Periksa working tree, seluruh perubahan modified/untracked, dokumentasi dan kode terkini. Identifikasi pekerjaan yang sudah dilakukan OpenCode dan bagian yang belum selesai. Jangan mengasumsikan laporannya benar; verifikasi melalui file.
+
+Baca REQUIREMENTS.md, ARCHITECTURE.md, RULES.md, TASKS.md, dokumentasi relevan, instruksi agent, referensi desain dan antislop.md jika tersedia. Jika antislop.md belum tersedia, ambil dari repository anti-slop yang sebelumnya ditentukan dan terapkan.
+
+Sinkronkan tugas dosen, kesepakatan, dokumentasi, implementasi dan referensi UI. Catat konflik, jangan mengarang keputusan.
+
+Teruskan pekerjaan UI/UX dari titik terakhir. Prioritaskan penyelesaian seluruh frontend dalam scope, bukan mengulang homepage atau komponen yang sudah selesai. Terapkan anti-AI-slop secara nyata dan pertahankan referensi visual serta identitas teal CampusEvent.
+
+Jangan mengubah backend business logic, database, API contract, auth, OTP, payment, reservation, counter, transaksi, idempotency atau QR tanpa alasan yang benar-benar diperlukan. Jangan menghapus data, reset, restore, commit atau push.
+
+Verifikasi build, test relevan, interaksi, responsivitas 360/390/768/1366/1440px dan hasil aktual. Jangan mengklaim pengujian yang belum dilakukan.
+
+Bekerja langsung, mandiri dan hemat token. Jangan mengulang audit panjang yang sudah dilakukan. Fokus menemukan checkpoint terakhir, melanjutkan dan menyelesaikan pekerjaan yang tersisa. Pada akhir pekerjaan, berikan laporan singkat: yang sudah dikerjakan, file yang diubah, sisa pekerjaan, konflik sinkronisasi dan hasil verifikasi. Pertahankan semua perubahan yang ada.
+
+# 28 -

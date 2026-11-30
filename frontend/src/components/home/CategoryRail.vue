@@ -76,7 +76,7 @@ defineProps({
 
 .categories__all {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   gap: 0.35rem;
   color: var(--brand-700);

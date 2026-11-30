@@ -54,7 +54,7 @@ const quotaLabel = computed(() =>
   >
     <div class="ecard__visual" aria-hidden="true">
       <span class="ecard__pattern"></span>
-      <span class="ecard__category">{{ meta.label }}</span>
+      <span class="ecard__category" :title="meta.raw || meta.label">{{ meta.label }}</span>
       <span class="ecard__glyph">
         <CategoryIcon :name="meta.icon" :size="variant === 'featured' ? 64 : 40" />
       </span>
@@ -99,7 +99,15 @@ const quotaLabel = computed(() =>
         <span class="ecard__quota" :class="{ 'is-low': isLowQuota }">{{ quotaLabel }}</span>
       </div>
 
-      <span v-if="variant !== 'compact' && capacity" class="ecard__progress">
+      <span
+        v-if="variant !== 'compact' && capacity"
+        class="ecard__progress"
+        role="progressbar"
+        :aria-label="`Kuota terisi ${quotaPercent} persen`"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        :aria-valuenow="quotaPercent"
+      >
         <span :style="{ width: `${quotaPercent}%` }"></span>
       </span>
     </div>

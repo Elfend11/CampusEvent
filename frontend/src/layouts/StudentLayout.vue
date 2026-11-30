@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
 
     <header class="site-header" :class="{ 'is-scrolled': scrolled }">
       <div class="site-header__inner">
-        <RouterLink to="/" class="brand" aria-label="CampusEvent — beranda">
+        <RouterLink to="/" class="brand" aria-label="CampusEvent beranda">
           <span class="brand__mark" aria-hidden="true">
             <svg viewBox="0 0 32 32" width="30" height="30">
               <rect width="32" height="32" rx="9" fill="currentColor" />
@@ -224,7 +224,7 @@ onBeforeUnmount(() => {
     <footer class="site-footer">
       <div class="site-footer__inner">
         <div class="site-footer__brand">
-          <RouterLink to="/" class="brand brand--footer" aria-label="CampusEvent — beranda">
+          <RouterLink to="/" class="brand brand--footer" aria-label="CampusEvent beranda">
             <span class="brand__mark" aria-hidden="true">
               <svg viewBox="0 0 32 32" width="26" height="26">
                 <rect width="32" height="32" rx="9" fill="currentColor" />
@@ -426,7 +426,7 @@ onBeforeUnmount(() => {
 .nav-link {
   position: relative;
   display: inline-flex;
-  min-height: 42px;
+  min-height: 44px;
   align-items: center;
   padding: 0 0.85rem;
   border-radius: var(--radius-full);
@@ -559,7 +559,7 @@ onBeforeUnmount(() => {
 
 .account-menu__item {
   display: flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   padding: 0.45rem 0.7rem;
   border-radius: var(--radius-sm);
@@ -586,7 +586,7 @@ onBeforeUnmount(() => {
 
 .account-menu__logout {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   margin-top: 0.3rem;
   padding: 0.45rem 0.7rem;
   border: 0;

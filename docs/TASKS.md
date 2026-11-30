@@ -1333,7 +1333,7 @@ documented capabilities:
 
 ### Tahap 1 — Security Hardening & Email OTP
 
-Status: **AWAITING USER REVIEW**. UI redesign belum dimulai.
+Status: **AWAITING USER REVIEW**. Pekerjaan UI/UX dicatat terpisah pada bagian Tahap 2.
 
 - [x] Menutup kebocoran email petugas pada endpoint event publik; data petugas hanya dikirim kepada pengelola event yang berwenang.
 - [x] Memindahkan kredensial database hardcoded dari `backend/phpunit.xml` ke environment lokal/CI.
@@ -1364,6 +1364,36 @@ Catatan:
 - Backfill akun lama bersifat no-op dan tidak memverifikasi mahasiswa yang belum menyelesaikan OTP.
 - `DatabaseSeeder` hanya membuat satu akun `SUPER_ADMIN` dari variabel environment lokal dan bersifat idempotent.
 - Perubahan lokal `docs/prompt.md` tidak diubah.
+
+### Tahap 2 — Penyempurnaan UI/UX
+
+Status: **AWAITING USER REVIEW**. Implementasi frontend yang tersedia telah disinkronkan; pemeriksaan end-to-end pada route berotorisasi belum dilakukan karena tidak menggunakan kredensial akun.
+
+**Design Read:** CampusEvent adalah platform penemuan event kampus. Pertahankan teal utama `#0F766E`, teal gelap `#115E59`, aksen `#14B8A6`, latar `#F8FAFC`, surface `#FFFFFF`, teks `#0F172A`, teks sekunder `#64748B`, dan border `#E2E8F0`. Gunakan Inter yang sudah ada, navigasi mahasiswa yang ringkas, dashboard admin bergaya SaaS, ritme halaman yang bervariasi, serta kepadatan sesuai konteks. Antislop diterapkan selama implementasi: hindari statistik/klaim rekaan, pola template berulang, ikon dekoratif berlebihan, em dash pada UI, dan target sentuh di bawah 44 px.
+
+- [x] Menyelaraskan fondasi visual, homepage, navigasi responsif, discovery event, detail dan pengelolaan event dengan arah teal.
+- [x] Melanjutkan penyelarasan dashboard, registrasi, pembayaran, tiket, check-in/QR, organisasi, dan laporan tanpa mengubah kontrak API atau aturan bisnis.
+- [x] Menyediakan loading, empty, dan error state yang relevan pada halaman organisasi dan laporan.
+- [x] Memetakan variasi kategori event demo ke empat kategori filter frontend.
+- [x] Mengganti susunan “How it works” bernomor tiga langkah dengan alur editorial yang lebih sesuai konten.
+- [x] Menyamakan target kontrol kecil yang disentuh dalam scope dengan minimum 44 px.
+- [ ] Verifikasi visual/e2e untuk dashboard, check-in, tiket, organisasi, dan laporan dengan sesi berotorisasi.
+
+**Hasil verifikasi yang dijalankan:**
+
+- `npm run build` berhasil; `git diff --check` bersih.
+- Homepage dan discovery event tidak overflow pada viewport 360, 390, 768, 1366, dan 1440 px.
+- Drawer mobile dapat dibuka dan ditutup dengan Escape; fokus kembali ke tombol menu.
+- Filter Seminar, Workshop, Kompetisi, dan Konser, pencarian, serta pagination diuji pada data API lokal.
+- Status API tampil terhubung; validasi form registrasi dan enablement input OTP diuji tanpa mengirim form, OTP, atau kredensial.
+- API health mengembalikan 200, event list 200, dan CSRF cookie 204 pada target proxy lokal.
+
+**Batas dan sinkronisasi:**
+
+- Gambar referensi yang disebut pada prompt tidak tersedia di workspace; arah warna dan gaya mengikuti kesepakatan tertulis pada `docs/prompt.md`.
+- Tidak ada kebutuhan atau endpoint yang ditemukan untuk pengeditan profil mahasiswa; halaman profil/edit tidak ditambahkan.
+- Pembatalan mandiri mahasiswa tetap di luar cakupan versi 1 sesuai REQUIREMENTS.md, ARCHITECTURE.md, dan RULES.md.
+- Route yang membutuhkan sesi terautentikasi tidak diuji di browser; tidak ada kredensial atau OTP nyata yang digunakan.
 
 ---
 

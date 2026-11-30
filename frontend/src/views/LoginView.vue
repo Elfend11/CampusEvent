@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import AppAlert from '@/components/ui/AppAlert.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -25,7 +27,6 @@ async function submit() {
   try {
     await auth.login({ email: email.value, password: password.value })
 
-    const roles = auth.roles
     const redirect =
       typeof route.query.redirect === 'string'
         ? route.query.redirect
@@ -53,49 +54,165 @@ async function submit() {
 </script>
 
 <template>
-  <section class="auth-card">
-    <h1>Masuk</h1>
-    <p class="muted">Gunakan akun kampus Anda untuk mengakses CampusEvent.</p>
+  <section class="auth-page" aria-labelledby="login-title">
+    <div class="auth-card">
+      <header class="auth-head">
+        <p class="eyebrow">Akun kampus</p>
+        <h1 id="login-title" class="auth-head__title">Masuk</h1>
+        <p class="auth-head__lead">
+          Gunakan akun kampus Anda untuk mengakses CampusEvent.
+        </p>
+      </header>
 
-    <p v-if="notice" class="form-success">{{ notice }}</p>
+      <AppAlert v-if="notice" variant="success" class="auth-notice">{{ notice }}</AppAlert>
 
-    <form class="auth-form" @submit.prevent="submit">
-      <label for="email">Email</label>
-      <input
-        id="email"
-        v-model.trim="email"
-        type="email"
-        name="email"
-        autocomplete="email"
-        required
-      />
+      <form class="auth-form" @submit.prevent="submit">
+        <div class="field">
+          <label for="email">Email</label>
+          <input
+            id="email"
+            v-model.trim="email"
+            type="email"
+            name="email"
+            autocomplete="email"
+            placeholder="nama@kampus.ac.id"
+            required
+          />
+        </div>
 
-      <label for="password">Password</label>
-      <input
-        id="password"
-        v-model="password"
-        type="password"
-        name="password"
-        autocomplete="current-password"
-        required
-      />
+        <div class="field">
+          <label for="password">Password</label>
+          <input
+            id="password"
+            v-model="password"
+            type="password"
+            name="password"
+            autocomplete="current-password"
+            placeholder="Masukkan password"
+            required
+          />
+        </div>
 
-      <p v-if="error" class="form-error">{{ error }}</p>
+        <AppAlert v-if="error" variant="error" title="Tidak dapat masuk">
+          {{ error }}
+          <template v-if="unverifiedEmail" #actions>
+            <AppButton
+              size="sm"
+              variant="secondary"
+              :to="{ name: 'verify-email', query: { email: unverifiedEmail, sent: '0' } }"
+            >
+              Verifikasi email
+            </AppButton>
+          </template>
+        </AppAlert>
 
-      <p v-if="unverifiedEmail" class="muted">
-        <RouterLink :to="{ name: 'verify-email', query: { email: unverifiedEmail, sent: '0' } }">
-          Verifikasi email sekarang
-        </RouterLink>
+        <AppButton type="submit" block :loading="submitting" :disabled="submitting">
+          {{ submitting ? 'Memproses…' : 'Masuk' }}
+        </AppButton>
+      </form>
+
+      <p class="auth-foot">
+        Belum punya akun?
+        <RouterLink to="/register">Daftar sebagai mahasiswa</RouterLink>
       </p>
-
-      <button type="submit" :disabled="submitting">
-        {{ submitting ? 'Memproses...' : 'Masuk' }}
-      </button>
-    </form>
-
-    <p class="muted">
-      Belum punya akun?
-      <RouterLink to="/register">Daftar sebagai mahasiswa</RouterLink>
-    </p>
+    </div>
   </section>
 </template>
+
+<style scoped>
+.auth-page {
+  display: flex;
+  min-height: min(70vh, 36rem);
+  align-items: center;
+  justify-content: center;
+  padding: 1rem 0;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 26rem;
+  margin: 0;
+  padding: clamp(1.5rem, 4vw, 2.2rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.auth-head {
+  margin-bottom: 1.25rem;
+}
+
+.auth-head__title {
+  margin: 0;
+  font-size: clamp(1.6rem, 3.4vw, 2rem);
+  font-weight: 800;
+  letter-spacing: var(--tracking-tighter);
+  line-height: 1.1;
+}
+
+.auth-head__lead {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.auth-notice {
+  margin-bottom: 1rem;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin-top: 0;
+}
+
+.auth-form :deep(.field) {
+  min-width: 0;
+}
+
+.auth-form :deep(.field label) {
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.auth-form :deep(.field input) {
+  width: 100%;
+  min-height: 46px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.auth-form :deep(.field input:focus) {
+  border-color: var(--brand-300);
+  outline: none;
+  box-shadow: 0 0 0 4px rgb(20 184 166 / 12%);
+}
+
+.auth-foot {
+  margin: 1.25rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.auth-foot a {
+  color: var(--brand-700);
+  font-weight: 600;
+}
+
+.auth-foot a:hover {
+  color: var(--brand);
+}
+</style>

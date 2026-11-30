@@ -87,7 +87,7 @@ const bindings = computed(() => {
 }
 
 .btn--sm {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0.5rem 1rem;
   font-size: var(--text-sm);
 }
