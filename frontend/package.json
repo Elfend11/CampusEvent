@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@zxing/browser": "^0.1.5",
     "axios": "^1.21.1",
     "pinia": "^4.1.0",
     "qrcode": "^1.5.4",

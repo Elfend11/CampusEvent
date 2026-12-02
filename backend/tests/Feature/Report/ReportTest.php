@@ -2,14 +2,17 @@
 
 namespace Tests\Feature\Report;
 
+use App\Enums\CheckInOfficerApplicationStatus;
 use App\Enums\EventStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
 use App\Models\Attendance;
+use App\Models\CheckInOfficerApplication;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Models\OrganizationCheckInOfficer;
 use App\Models\OrganizationMember;
 use App\Models\Payment;
 use App\Models\Registration;
@@ -17,6 +20,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
 
 class ReportTest extends TestCase
@@ -161,6 +165,18 @@ class ReportTest extends TestCase
         $otherEvent = $this->publishedEvent($organization);
 
         $event->officers()->attach($officer->id);
+        $application = CheckInOfficerApplication::create([
+            'organization_id' => $organization->id,
+            'user_id' => $officer->id,
+            'status' => CheckInOfficerApplicationStatus::APPROVED,
+        ]);
+        OrganizationCheckInOfficer::create([
+            'organization_id' => $organization->id,
+            'user_id' => $officer->id,
+            'application_id' => $application->id,
+            'approved_by' => $officer->id,
+            'approved_at' => now(),
+        ]);
 
         $student = $this->userWithRole(UserRole::STUDENT);
         $registration = Registration::factory()->confirmed()->create([
@@ -175,12 +191,15 @@ class ReportTest extends TestCase
 
         $this->actingAs($officer)
             ->getJson('/api/v1/reports/dashboard')
+            ->assertForbidden();
+
+        $this->actingAs($officer)
+            ->getJson('/api/v1/officer/dashboard')
             ->assertOk()
-            ->assertJsonPath('data.platform', null)
-            ->assertJsonPath('data.organizations', null)
-            ->assertJsonPath('data.officer.assigned_events_count', 1)
-            ->assertJsonPath('data.officer.check_ins_count', 1)
-            ->assertJsonPath('data.officer.assigned_events.0.id', $event->id);
+            ->assertJsonPath('data.active', true)
+            ->assertJsonPath('data.assigned_events_count', 1)
+            ->assertJsonPath('data.check_ins_count', 1)
+            ->assertJsonPath('data.assigned_events.0.id', $event->id);
 
         $this->assertNotSame($event->id, $otherEvent->id);
     }
@@ -359,7 +378,7 @@ class ReportTest extends TestCase
         $organization = Organization::factory()->create();
         $event = $this->publishedEvent($organization);
 
-        \Illuminate\Support\Facades\Auth::forgetGuards();
+        Auth::forgetGuards();
 
         $this->getJson('/api/v1/reports/dashboard')->assertUnauthorized();
         $this->getJson("/api/v1/reports/events/{$event->id}")->assertUnauthorized();

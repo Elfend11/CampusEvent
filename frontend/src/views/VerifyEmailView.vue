@@ -11,6 +11,7 @@ const route = useRoute()
 const router = useRouter()
 
 const email = ref(typeof route.query.email === 'string' ? route.query.email : '')
+const isOfficerRegistration = ref(route.query.type === 'officer')
 const code = ref('')
 const error = ref(null)
 const notice = ref(null)
@@ -42,7 +43,7 @@ function startCooldown(seconds) {
 
 onMounted(() => {
   if (!email.value) {
-    router.replace({ name: 'register' })
+    router.replace({ name: isOfficerRegistration.value ? 'register-officer' : 'register-student' })
     return
   }
 
@@ -67,7 +68,13 @@ async function submit() {
   try {
     await auth.verifyOtp({ email: email.value, code: code.value })
 
-    await router.replace({ name: 'login', query: { verified: '1' } })
+    await router.replace({
+      name: 'login',
+      query: {
+        verified: '1',
+        ...(isOfficerRegistration.value ? { type: 'officer' } : {}),
+      },
+    })
   } catch (err) {
     error.value =
       err.response?.data?.message ??

@@ -1,133 +1,130 @@
 <script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 
-import AppAlert from '@/components/ui/AppAlert.vue'
 import AppButton from '@/components/ui/AppButton.vue'
-import PasswordInput from '@/components/ui/PasswordInput.vue'
-import { useAuthStore } from '@/stores/auth'
-
-const auth = useAuthStore()
-const router = useRouter()
-
-const name = ref('')
-const email = ref('')
-const password = ref('')
-const passwordConfirmation = ref('')
-const error = ref(null)
-const submitting = ref(false)
-
-async function submit() {
-  submitting.value = true
-  error.value = null
-
-  try {
-    const result = await auth.register({
-      name: name.value,
-      email: email.value,
-      password: password.value,
-      password_confirmation: passwordConfirmation.value,
-    })
-
-    await router.replace({
-      name: 'verify-email',
-      query: {
-        email: result.data?.email ?? email.value,
-        sent: result.data?.email_sent ? '1' : '0',
-        cooldown: String(result.data?.resend_after_seconds ?? 0),
-      },
-    })
-  } catch (err) {
-    const errors = err.response?.data?.errors
-
-    error.value =
-      errors?.email?.[0] ??
-      errors?.password?.[0] ??
-      errors?.name?.[0] ??
-      (err.response?.status === 429
-        ? 'Terlalu banyak percobaan. Coba lagi dalam satu menit.'
-        : 'Tidak dapat membuat akun. Periksa koneksi ke server.')
-  } finally {
-    submitting.value = false
-  }
-}
 </script>
 
 <template>
-  <section class="auth-page" aria-labelledby="register-title">
-    <div class="auth-card">
+  <section class="auth-page register-page" aria-labelledby="register-title">
+    <div class="register-card">
       <header class="auth-head">
         <p class="eyebrow">Akun kampus</p>
-        <h1 id="register-title" class="auth-head__title">Buat akun mahasiswa</h1>
+        <h1 id="register-title" class="auth-head__title">Daftar akun</h1>
         <p class="auth-head__lead">
-          Daftar dengan email aktif untuk menerima kode verifikasi dan menyimpan tiket digital.
+          Pilih jenis akun yang sesuai. Mahasiswa dapat mendaftar event, sedangkan Check-in
+          Officer membantu validasi tiket di lapangan setelah diverifikasi admin.
         </p>
       </header>
 
-      <form class="auth-form" @submit.prevent="submit">
-        <div class="field">
-          <label for="name">Nama lengkap</label>
-          <input
-            id="name"
-            v-model.trim="name"
-            type="text"
-            name="name"
-            autocomplete="name"
-            required
-          />
-        </div>
+      <div class="register-options">
+        <article class="register-option">
+          <span class="register-option__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3 2 8l10 5 10-5-10-5Z" />
+              <path d="M6 10v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5" />
+              <path d="M22 8v6" />
+            </svg>
+          </span>
+          <div class="register-option__body">
+            <h2>Mahasiswa</h2>
+            <p>
+              Daftar event kampus, simpan tiket digital, dan kelola registrasi dalam satu akun.
+            </p>
+          </div>
+          <AppButton :to="{ name: 'register-student' }" block>Daftar sebagai Mahasiswa</AppButton>
+        </article>
 
-        <div class="field">
-          <label for="email">Email</label>
-          <input
-            id="email"
-            v-model.trim="email"
-            type="email"
-            name="email"
-            autocomplete="email"
-            placeholder="nama@kampus.ac.id"
-            required
-          />
-        </div>
-
-        <div class="field">
-          <label for="password">Password</label>
-          <PasswordInput
-            id="password"
-            v-model="password"
-            name="password"
-            autocomplete="new-password"
-            minlength="8"
-            required
-          />
-        </div>
-
-        <div class="field">
-          <label for="password-confirmation">Konfirmasi password</label>
-          <PasswordInput
-            id="password-confirmation"
-            v-model="passwordConfirmation"
-            name="password_confirmation"
-            autocomplete="new-password"
-            minlength="8"
-            required
-            control-label="konfirmasi password"
-          />
-        </div>
-
-        <AppAlert v-if="error" variant="error" title="Akun belum dapat dibuat">
-          {{ error }}
-        </AppAlert>
-
-        <AppButton type="submit" block :loading="submitting" :disabled="submitting">
-          {{ submitting ? 'Memproses…' : 'Daftar akun' }}
-        </AppButton>
-      </form>
+        <article class="register-option register-option--officer">
+          <span class="register-option__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3 4 6v6c0 4.4 3.4 7.6 8 9 4.6-1.4 8-4.6 8-9V6l-8-3Z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </span>
+          <div class="register-option__body">
+            <h2>Check-in Officer</h2>
+            <p>
+              Ajukan diri sebagai petugas validasi tiket untuk satu organisasi. Akun aktif
+              setelah disetujui admin platform.
+            </p>
+          </div>
+          <AppButton :to="{ name: 'register-officer' }" variant="secondary" block>
+            Daftar sebagai Check-in Officer
+          </AppButton>
+        </article>
+      </div>
 
       <p class="auth-foot">
         Sudah punya akun?
-        <RouterLink to="/login">Masuk</RouterLink>
+        <RouterLink :to="{ name: 'login' }">Masuk</RouterLink>
       </p>
     </div>
   </section>
 </template>
+
+<style scoped>
+.register-page {
+  align-items: flex-start;
+}
+
+.register-card {
+  width: 100%;
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 2.2rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.register-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.register-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.register-option--officer {
+  border-color: var(--brand-200);
+  background: var(--brand-50);
+}
+
+.register-option__icon {
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--brand-700);
+  box-shadow: var(--shadow-xs);
+}
+
+.register-option__body {
+  flex: 1;
+}
+
+.register-option__body h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.register-option__body p {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+</style>

@@ -7,7 +7,7 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import api from '@/services/api'
 import { categoryOptions } from '@/utils/categories'
-import { toDateTimeLocal } from '@/utils/format'
+import { toDateTimeLocal, witaDateTimeToUtcIso } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,7 +16,7 @@ const isEdit = computed(() => Boolean(route.params.id))
 
 const organizations = ref([])
 const officers = ref([])
-const officerUserId = ref('')
+const officerCandidate = ref(null)
 const officerError = ref(null)
 
 const form = reactive({
@@ -36,6 +36,12 @@ const form = reactive({
 const loading = ref(false)
 const saving = ref(false)
 const error = ref(null)
+const scheduleFields = [
+  'registration_start',
+  'registration_end',
+  'event_start',
+  'event_end',
+]
 
 const categoryChoices = computed(() => {
   const base = categoryOptions()
@@ -81,6 +87,11 @@ async function loadOfficers() {
   officers.value = data.data
 }
 
+async function loadOfficerCandidate() {
+  const { data } = await api.get(`/events/${route.params.id}/officer-candidate`)
+  officerCandidate.value = data.data
+}
+
 async function load() {
   loading.value = true
   error.value = null
@@ -89,7 +100,7 @@ async function load() {
     await loadOrganizations()
 
     if (isEdit.value) {
-      await Promise.all([loadEvent(), loadOfficers()])
+      await Promise.all([loadEvent(), loadOfficers(), loadOfficerCandidate()])
     }
   } catch (err) {
     error.value = err.response?.data?.message ?? 'Gagal memuat data event.'
@@ -103,6 +114,9 @@ async function save() {
   error.value = null
 
   const payload = { ...form, capacity: Number(form.capacity), ticket_price: Number(form.ticket_price) }
+  for (const field of scheduleFields) {
+    payload[field] = witaDateTimeToUtcIso(payload[field])
+  }
 
   try {
     if (isEdit.value) {
@@ -127,11 +141,15 @@ async function save() {
 async function assignOfficer() {
   officerError.value = null
 
+  if (!officerCandidate.value) {
+    officerError.value = 'Belum ada petugas organisasi yang terverifikasi.'
+    return
+  }
+
   try {
     await api.post(`/events/${route.params.id}/officers`, {
-      user_id: Number(officerUserId.value),
+      user_id: officerCandidate.value.id,
     })
-    officerUserId.value = ''
     await loadOfficers()
   } catch (err) {
     officerError.value =
@@ -314,7 +332,7 @@ onMounted(load)
       <div class="form-section__head">
         <h2 id="officers-title" class="form-section__title">Petugas check-in</h2>
         <p class="form-section__sub">
-          Petugas dapat memvalidasi tiket event ini melalui halaman check-in.
+          Hanya petugas organisasi yang sudah disetujui admin platform yang dapat ditugaskan.
         </p>
       </div>
 
@@ -332,13 +350,23 @@ onMounted(load)
 
       <p v-else class="officer-empty">Belum ada petugas yang ditugaskan.</p>
 
-      <form class="officer-form" @submit.prevent="assignOfficer">
-        <div class="field">
-          <label for="officer-id">ID pengguna petugas</label>
-          <input id="officer-id" v-model="officerUserId" type="number" min="1" required />
-        </div>
-        <AppButton type="submit" variant="secondary">Tugaskan petugas</AppButton>
-      </form>
+      <div v-if="officerCandidate" class="officer-form">
+        <p class="officer-empty">
+          Petugas terverifikasi: <strong>{{ officerCandidate.name }}</strong>
+          <span>({{ officerCandidate.email }})</span>
+        </p>
+        <AppButton
+          v-if="!officers.some((officer) => officer.id === officerCandidate.id)"
+          type="button"
+          variant="secondary"
+          @click="assignOfficer"
+        >
+          Tugaskan untuk event ini
+        </AppButton>
+      </div>
+      <p v-else class="officer-empty">
+        Belum ada petugas organisasi yang terverifikasi. Pengajuan harus disetujui admin platform sebelum petugas dapat ditugaskan.
+      </p>
 
       <AppAlert v-if="officerError" variant="error" class="officer-alert">
         {{ officerError }}

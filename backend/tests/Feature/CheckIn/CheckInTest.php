@@ -3,14 +3,22 @@
 namespace Tests\Feature\CheckIn;
 
 use App\Enums\EventStatus;
+use App\Enums\PaymentStatus;
+use App\Enums\RegistrationStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
 use App\Models\Attendance;
+use App\Models\CheckInOfficerApplication;
 use App\Models\Event;
+use App\Models\OrganizationCheckInOfficer;
+use App\Models\Payment;
+use App\Models\Registration;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
+use App\Services\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
 
 class CheckInTest extends TestCase
@@ -36,6 +44,8 @@ class CheckInTest extends TestCase
     {
         return Event::factory()->create(array_merge([
             'status' => EventStatus::PUBLISHED,
+            'event_start' => now()->subHour(),
+            'event_end' => now()->addHours(2),
             'ticket_price' => 0,
             'capacity' => 10,
             'reserved_count' => 0,
@@ -57,22 +67,49 @@ class CheckInTest extends TestCase
         return [$event, $response->json('data'), $response->json('data.ticket_token')];
     }
 
+    private function verifyOfficer(User $officer, Event $event, bool $assignToEvent = true): void
+    {
+        $admin = User::factory()->create();
+        $application = CheckInOfficerApplication::create([
+            'organization_id' => $event->organization_id,
+            'user_id' => $officer->id,
+            'status' => 'APPROVED',
+            'reviewed_by' => $admin->id,
+            'reviewed_at' => now(),
+        ]);
+        OrganizationCheckInOfficer::create([
+            'organization_id' => $event->organization_id,
+            'user_id' => $officer->id,
+            'application_id' => $application->id,
+            'approved_by' => $admin->id,
+            'approved_at' => now(),
+        ]);
+
+        if ($assignToEvent) {
+            $event->officers()->attach($officer->id);
+        }
+    }
+
     public function test_assigned_officer_can_check_in_valid_ticket(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
         [$event, $registration, $token] = $this->issueFreeTicket($student);
-        $event->officers()->attach($officer->id);
+        $this->verifyOfficer($officer, $event);
 
         $response = $this->actingAs($officer)
-            ->postJson('/api/v1/check-in/validate', ['token' => $token]);
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ]);
 
         $response
             ->assertOk()
             ->assertJsonPath('valid', true)
             ->assertJsonPath('data.status', TicketStatus::USED->value)
             ->assertJsonPath('data.event.id', $event->id)
-            ->assertJsonPath('data.owner.id', $student->id);
+            ->assertJsonPath('data.owner.name', $student->name)
+            ->assertJsonMissingPath('data.owner.email');
 
         $this->assertNotNull($response->json('data.attendance.checked_in_at'));
 
@@ -87,9 +124,14 @@ class CheckInTest extends TestCase
     public function test_check_in_rejects_unknown_token(): void
     {
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+        $event = $this->freeEvent();
+        $this->verifyOfficer($officer, $event);
 
         $this->actingAs($officer)
-            ->postJson('/api/v1/check-in/validate', ['token' => 'token-palsu'])
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => 'token-palsu',
+                'event_id' => $event->id,
+            ])
             ->assertNotFound();
     }
 
@@ -97,10 +139,14 @@ class CheckInTest extends TestCase
     {
         $student = $this->userWithRole(UserRole::STUDENT);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
-        [, , $token] = $this->issueFreeTicket($student);
+        [$event, , $token] = $this->issueFreeTicket($student);
+        $this->verifyOfficer($officer, $event, false);
 
         $this->actingAs($officer)
-            ->postJson('/api/v1/check-in/validate', ['token' => $token])
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
             ->assertForbidden();
 
         $this->assertSame(0, Attendance::count());
@@ -111,7 +157,7 @@ class CheckInTest extends TestCase
         $student = $this->userWithRole(UserRole::STUDENT);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
         [$event, , $token] = $this->issueFreeTicket($student);
-        $event->officers()->attach($officer->id);
+        $this->verifyOfficer($officer, $event);
         $otherEvent = $this->freeEvent();
 
         $this->actingAs($officer)
@@ -124,19 +170,46 @@ class CheckInTest extends TestCase
         $this->assertSame(0, Attendance::count());
     }
 
+    public function test_officer_cannot_check_in_for_another_organization(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+        $otherOrganizationEvent = $this->freeEvent();
+        [, , $token] = $this->issueFreeTicket($student, $otherOrganizationEvent);
+        $ownOrganizationEvent = $this->freeEvent();
+        $this->verifyOfficer($officer, $ownOrganizationEvent);
+        $otherOrganizationEvent->officers()->attach($officer->id);
+
+        $this->actingAs($officer)
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $otherOrganizationEvent->id,
+            ])
+            ->assertForbidden()
+            ->assertJsonPath('data', null);
+
+        $this->assertSame(0, Attendance::count());
+    }
+
     public function test_second_check_in_is_rejected_and_attendance_recorded_once(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
         [$event, $registration, $token] = $this->issueFreeTicket($student);
-        $event->officers()->attach($officer->id);
+        $this->verifyOfficer($officer, $event);
 
         $this->actingAs($officer)
-            ->postJson('/api/v1/check-in/validate', ['token' => $token])
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
             ->assertOk();
 
         $this->actingAs($officer)
-            ->postJson('/api/v1/check-in/validate', ['token' => $token])
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
             ->assertStatus(409)
             ->assertJsonPath('data.status', TicketStatus::USED->value);
 
@@ -152,12 +225,15 @@ class CheckInTest extends TestCase
         $student = $this->userWithRole(UserRole::STUDENT);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
         [$event, $registration, $token] = $this->issueFreeTicket($student);
-        $event->officers()->attach($officer->id);
+        $this->verifyOfficer($officer, $event);
 
         Ticket::find($registration['ticket']['id'])->update(['status' => TicketStatus::VOID]);
 
         $this->actingAs($officer)
-            ->postJson('/api/v1/check-in/validate', ['token' => $token])
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
             ->assertStatus(409);
 
         $this->assertSame(0, Attendance::count());
@@ -178,7 +254,7 @@ class CheckInTest extends TestCase
         $student = $this->userWithRole(UserRole::STUDENT);
         [, , $token] = $this->issueFreeTicket($student);
 
-        \Illuminate\Support\Facades\Auth::forgetGuards();
+        Auth::forgetGuards();
 
         $this->postJson('/api/v1/check-in/validate', ['token' => $token])
             ->assertUnauthorized();
@@ -188,12 +264,81 @@ class CheckInTest extends TestCase
     {
         $student = $this->userWithRole(UserRole::STUDENT);
         $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
-        [, , $token] = $this->issueFreeTicket($student);
+        [$event, , $token] = $this->issueFreeTicket($student);
 
         $this->actingAs($admin)
             ->postJson('/api/v1/check-in/validate', ['token' => $token])
             ->assertOk();
 
         $this->assertSame(1, Attendance::count());
+    }
+
+    public function test_check_in_is_rejected_outside_event_window(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+        $event = $this->freeEvent([
+            'event_start' => now()->subDays(2),
+            'event_end' => now()->subDay(),
+        ]);
+        [, , $token] = $this->issueFreeTicket($student, $event);
+        $this->verifyOfficer($officer, $event);
+
+        $this->actingAs($officer)
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Check-in hanya tersedia selama event berlangsung.');
+
+        $this->assertSame(0, Attendance::count());
+    }
+
+    public function test_unverified_officer_cannot_check_in_even_if_assigned(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+        [$event, , $token] = $this->issueFreeTicket($student);
+        $event->officers()->attach($officer->id);
+
+        $this->actingAs($officer)
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
+            ->assertForbidden();
+
+        $this->assertSame(0, Attendance::count());
+    }
+
+    public function test_paid_ticket_requires_confirmed_payment_before_check_in(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+        $event = $this->freeEvent(['ticket_price' => 5000]);
+        $registration = Registration::factory()->create([
+            'user_id' => $student->id,
+            'event_id' => $event->id,
+            'status' => RegistrationStatus::CONFIRMED,
+            'expires_at' => null,
+        ]);
+        Payment::create([
+            'registration_id' => $registration->id,
+            'amount' => 5000,
+            'status' => PaymentStatus::PENDING,
+        ]);
+        [, $token] = app(TicketService::class)->issue($registration);
+        $this->verifyOfficer($officer, $event);
+
+        $this->actingAs($officer)
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Pembayaran tiket belum terkonfirmasi.');
+
+        $this->assertSame(0, Attendance::count());
     }
 }

@@ -80,6 +80,16 @@ class User extends Authenticatable implements MustVerifyEmail
             ->withTimestamps();
     }
 
+    public function checkInOfficerApplications(): HasMany
+    {
+        return $this->hasMany(CheckInOfficerApplication::class);
+    }
+
+    public function checkInOfficerOrganizations(): HasMany
+    {
+        return $this->hasMany(OrganizationCheckInOfficer::class);
+    }
+
     public function hasRole(UserRole $role): bool
     {
         return $this->roles()->where('role', $role->value)->exists();

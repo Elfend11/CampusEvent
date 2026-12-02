@@ -54,6 +54,16 @@ export const useAuthStore = defineStore('auth', {
       return data
     },
 
+    async registerOfficer(payload) {
+      await axios.get('/sanctum/csrf-cookie', { withCredentials: true })
+
+      const { data } = await api.post('/auth/register/officer', payload)
+
+      // Officer registration only creates a pending application. No role is
+      // granted until a super admin approves it.
+      return data
+    },
+
     async verifyOtp(payload) {
       await axios.get('/sanctum/csrf-cookie', { withCredentials: true })
 
