@@ -1,0 +1,56 @@
+# CampusEvent UI/UX checkpoint
+
+Tanggal audit: 2026-12-02  
+Branch: `docs/architecture-amendment`
+
+## Ringkasan
+
+- Audit dilanjutkan dari checkpoint sebelumnya pada branch yang sama. Semua perubahan worktree dipertahankan; tidak ada reset, restore, commit, atau push.
+- Referensi visual berupa screenshot asli tidak tersedia di workspace. Pemeriksaan dilakukan pada aplikasi lokal (`http://localhost:5173`) untuk seluruh area yang diminta, bukan perbandingan pixel dengan screenshot acuan.
+- Arah desain dipertahankan: teal CampusEvent, hirarki dan kepadatan sesuai konteks, tanpa statistik rekaan atau redesign template. Perubahan hanya pada masalah yang terbukti saat verifikasi.
+- Commit terakhir yang terlihat tetap `abf85e5` (2026-11-30). Perubahan sesi ini belum di-commit sesuai instruksi.
+
+## Status fase UI/UX
+
+| Area | Status | Bukti dan catatan |
+|---|---|---|
+| Fondasi teal, homepage publik, event discovery | Selesai | `frontend/src/style.css`, `HomeView.vue`, `EventsView.vue`; satu homepage publik untuk semua role, tanpa homepage admin duplikat. Placeholder hero desktop dipendekkan menjadi `Cari event atau lokasi`. |
+| Login/register dan visibilitas password | Selesai | `PasswordInput.vue` dipakai login dan kedua field register; tombol accessible 44x44; alur autentikasi tidak berubah. |
+| Dashboard per role | Selesai | `DashboardView.vue` memakai statistik API nyata. Role operasional memakai layout pengelola dengan ringkasan operasional; mahasiswa mendapat aktivitas, registrasi, dan tiket pribadi. Diverifikasi visual untuk SUPER_ADMIN dan STUDENT. |
+| Navigasi dan active state | Selesai | Beranda tetap halaman publik; Dashboard halaman akun/operasional. Duplikasi Beranda admin dihapus, link tiket/registrasi hanya untuk role `STUDENT`, route event/kelola event/organisasi punya active state untuk subhalaman. Drawer mobile dan menu akun diperiksa. |
+| Event discovery dan detail event | Selesai | Filter/kategori, pencarian, serta state pendaftaran terbuka/tertutup diperiksa. Registrasi tertutup untuk pengunjung anonim kini menampilkan `Pendaftaran sudah ditutup.` alih-alih CTA login yang menyesatkan. |
+| Registrasi dan pembayaran simulasi | Selesai | State pending, lunas, dan gagal diperiksa dengan data sementara. Notifikasi gagal yang sebelumnya memakai gaya sukses dihapus; status kartu dan catatan pembayaran sudah menjadi umpan balik yang jelas. |
+| Tiket digital dan registrasi saya | Selesai | Daftar tiket, detail tiket dengan QR/token, filter status, dan daftar registrasi berisi data diperiksa pada desktop dan mobile. |
+| Check-in dan akses role | Selesai | Menu/route `CHECK_IN_OFFICER` dan `SUPER_ADMIN` selaras middleware; SUPER_ADMIN boleh melewati penugasan event. Token tidak valid menampilkan `Check-in gagal` / `Tiket tidak ditemukan.` |
+| Manajemen event | Selesai | Pagination `ManageEventsView.vue` kini mengambil seluruh halaman API (batas 50 halaman); event ke-21 tidak lagi diam-diam hilang dari daftar. |
+| Organisasi dan laporan | Selesai | `OrganizationDetailView.vue` memakai istilah Indonesia konsisten: status `Aktif|Tidak aktif`, peran `Anggota|Admin`, label `Peran`. Laporan dan total `Rp 0` diperiksa. |
+| Booking oleh admin | Selesai sesuai role yang ada | Hanya role `STUDENT` yang dapat POST registrasi; akun multi-role `SUPER_ADMIN` + `STUDENT` tetap dapat. Keputusan ini konsisten dengan `docs/REQUIREMENTS.md` §3.4/FR-24, `docs/prompt.md` #17, `DatabaseSeeder`, middleware `role:STUDENT`, dan tes. Logika izin/backend tidak diubah lebih lanjut. |
+| Perbandingan screenshot asli | Tidak dapat dilakukan | Tidak ada gambar acuan di repository maupun workspace. Ini satu-satunya pekerjaan yang tersisa dan bersifat eksternal. |
+
+## Perubahan sesi ini
+
+- `ManageEventsView.vue`: pagination mengambil semua halaman API (maksimal 50), sehingga jumlah dan daftar event konsisten dengan backend.
+- `EventDetailView.vue`: state registrasi tertutup untuk pengunjung anonim menampilkan pesan penutupan, bukan CTA login.
+- `OrganizationDetailView.vue`: opsi status dan peran diseragamkan ke bahasa Indonesia; label `Role` menjadi `Peran`.
+- `HomeHero.vue`: placeholder pencarian desktop dipendekkan agar tidak terpotong.
+- `PaymentView.vue`: menghapus notifikasi transien yang selalu memakai `variant="success"` (termasuk saat simulasi gagal) dan menduplikasi status kartu; umpan balik kini mengandalkan badge status, state card, dan catatan pembayaran.
+- Perubahan sesi sebelumnya yang dipertahankan: password visibility, layout/navigasi sadar role, statistik dashboard nyata, format `Rp 0`, label check-in, dan guard registrasi `role:STUDENT`.
+
+## Verifikasi aktual sesi ini
+
+- `npm run build` di `frontend`: lulus (179 modul, tanpa error).
+- `php artisan test` di `backend`: **140 passed (737 assertions)**, termasuk RegistrationTest (19), PaymentTest (11), TicketTest (11), CheckInTest (9), ReportTest (10), EventManagementTest (19), dan tes integrasi/keamanan.
+- Browser lokal: homepage publik, discovery, detail event terbuka/tertutup, login/register, dashboard SUPER_ADMIN dan STUDENT, manajemen event, organisasi, laporan, registrasi, pembayaran pending/lunas/gagal, daftar tiket, detail tiket, dan check-in diperiksa.
+- Perilaku role pada event terbuka: pengunjung melihat `Masuk untuk mendaftar`; admin tanpa `STUDENT` mendapat pesan role tanpa tombol daftar; mahasiswa melihat `Daftar sekarang`.
+- Responsif: tidak ada horizontal overflow pada 360, 390, 768, 1366, dan 1440 px; drawer mobile dan menu akun berfungsi.
+- Console: hanya probe sesi guest `401` yang wajar di homepage; tidak ada error aplikasi.
+- Data sementara untuk pratinjau pembayaran/tiket sudah dibersihkan (registrasi, pembayaran, tiket, dan counter event dikembalikan), dan password akun uji sudah dipulihkan ke hash asli.
+- `git status`/`git diff` diperiksa; seluruh perubahan tetap sebagai worktree belum di-commit.
+
+## Lanjutkan di OpenCode
+
+1. Jika tersedia, letakkan screenshot referensi dashboard admin dan validasi tiket agar perbandingan visual yang diminta dapat diselesaikan. Tanpa gambar acuan, audit visual sudah selesai pada tingkat implementasi dan perilaku.
+2. Jika pemindaian kamera merupakan requirement, konfirmasi dahulu; implementasi sekarang menerima token manual atau dari pemindai QR yang mengetik ke input.
+3. Pertahankan seluruh perubahan `docs/prompt.md` dan worktree. Jangan reset, restore, commit, atau push. Mulai dari checkpoint ini dan verifikasi status aktual sebelum mengedit.
+
+File acuan: `docs/REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/RULES.md`, `docs/TASKS.md`, `docs/prompt.md`, `antislop.md`, `frontend/src/router/index.js`, `frontend/src/App.vue`, `frontend/src/layouts/`, `frontend/src/views/`, `backend/routes/api.php`, `backend/app/Services/ReportService.php`, dan `backend/app/Services/CheckInService.php`.

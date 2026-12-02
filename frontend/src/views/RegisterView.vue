@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import AppAlert from '@/components/ui/AppAlert.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import PasswordInput from '@/components/ui/PasswordInput.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -91,10 +92,9 @@ async function submit() {
 
         <div class="field">
           <label for="password">Password</label>
-          <input
+          <PasswordInput
             id="password"
             v-model="password"
-            type="password"
             name="password"
             autocomplete="new-password"
             minlength="8"
@@ -104,14 +104,14 @@ async function submit() {
 
         <div class="field">
           <label for="password-confirmation">Konfirmasi password</label>
-          <input
+          <PasswordInput
             id="password-confirmation"
             v-model="passwordConfirmation"
-            type="password"
             name="password_confirmation"
             autocomplete="new-password"
             minlength="8"
             required
+            control-label="konfirmasi password"
           />
         </div>
 

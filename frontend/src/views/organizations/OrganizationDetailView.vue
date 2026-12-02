@@ -159,8 +159,8 @@ onMounted(load)
           <div class="field">
             <label for="detail-status">Status</label>
             <select id="detail-status" v-model="form.status">
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="INACTIVE">INACTIVE</option>
+              <option value="ACTIVE">Aktif</option>
+              <option value="INACTIVE">Tidak aktif</option>
             </select>
           </div>
 
@@ -227,10 +227,10 @@ onMounted(load)
           </div>
 
           <div class="field">
-            <label for="member-role">Role</label>
+            <label for="member-role">Peran</label>
             <select id="member-role" v-model="memberForm.role">
-              <option value="MEMBER">MEMBER</option>
-              <option value="ADMIN">ADMIN</option>
+              <option value="MEMBER">Anggota</option>
+              <option value="ADMIN">Admin</option>
             </select>
           </div>
 

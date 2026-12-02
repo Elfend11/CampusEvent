@@ -37,7 +37,8 @@ Route::prefix('v1')->group(function () {
         Route::put('/profile', [ProfileController::class, 'update']);
 
         Route::get('/registrations', [RegistrationController::class, 'index']);
-        Route::post('/registrations', [RegistrationController::class, 'store'])->middleware('throttle:30,1');
+        Route::post('/registrations', [RegistrationController::class, 'store'])
+            ->middleware(['throttle:30,1', 'role:STUDENT']);
         Route::get('/registrations/{registration}', [RegistrationController::class, 'show']);
 
         Route::get('/payments/{payment}', [PaymentController::class, 'show']);

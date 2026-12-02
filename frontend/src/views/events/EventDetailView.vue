@@ -32,6 +32,7 @@ const actionError = ref(null)
 const message = ref(null)
 
 const meta = computed(() => categoryMeta(event.value?.category))
+const canRegister = computed(() => auth.hasRole('STUDENT'))
 
 const capacity = computed(() => Number(event.value?.capacity) || 0)
 const available = computed(() => Number(event.value?.available_quota) || 0)
@@ -136,6 +137,11 @@ async function loadRegistration() {
 }
 
 async function register() {
+  if (!canRegister.value) {
+    actionError.value = 'Pendaftaran tersedia untuk akun dengan role mahasiswa (STUDENT).'
+    return
+  }
+
   registering.value = true
   actionError.value = null
   message.value = null
@@ -343,17 +349,23 @@ onMounted(async () => {
 
             <h2 id="signup-title" class="signup-card__title">Pendaftaran</h2>
 
-            <p v-if="!auth.isAuthenticated" class="signup-card__text">
-              Masuk dengan akun mahasiswa untuk mendaftar event ini dan mendapatkan tiket digital.
-            </p>
+            <template v-if="!auth.isAuthenticated">
+              <p v-if="registrationClosedReason" class="signup-card__closed">
+                {{ registrationClosedReason }}
+              </p>
+              <template v-else>
+                <p class="signup-card__text">
+                  Masuk dengan akun mahasiswa untuk mendaftar event ini dan mendapatkan tiket digital.
+                </p>
 
-            <AppButton
-              v-if="!auth.isAuthenticated"
-              :to="{ name: 'login', query: { redirect: route.fullPath } }"
-              block
-            >
-              Masuk untuk mendaftar
-            </AppButton>
+                <AppButton
+                  :to="{ name: 'login', query: { redirect: route.fullPath } }"
+                  block
+                >
+                  Masuk untuk mendaftar
+                </AppButton>
+              </template>
+            </template>
 
             <template v-else>
               <AppAlert v-if="actionError" variant="error" title="Pendaftaran gagal">
@@ -419,8 +431,12 @@ onMounted(async () => {
                   {{ registrationClosedReason }}
                 </p>
 
+                <p v-else-if="!canRegister" class="signup-card__closed">
+                  Gunakan akun dengan role mahasiswa (STUDENT) untuk mendaftar event ini.
+                </p>
+
                 <AppButton
-                  v-else
+                  v-else-if="canRegister"
                   type="button"
                   :loading="registering"
                   block
@@ -449,7 +465,7 @@ onMounted(async () => {
             </ul>
           </div>
 
-          <p v-if="auth.isAuthenticated" class="detail-aside__link">
+          <p v-if="canRegister" class="detail-aside__link">
             <RouterLink :to="{ name: 'registrations' }">Lihat semua registrasi saya</RouterLink>
           </p>
         </aside>

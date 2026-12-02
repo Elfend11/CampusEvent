@@ -5,8 +5,10 @@ import AppAlert from '@/components/ui/AppAlert.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import api from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/format'
 
+const auth = useAuthStore()
 const token = ref('')
 const loading = ref(false)
 const error = ref(null)
@@ -65,11 +67,11 @@ async function reset() {
 <template>
   <section class="checkin-page" aria-labelledby="checkin-title">
     <header class="page-intro">
-      <p class="eyebrow">Petugas check-in</p>
+      <p class="eyebrow">{{ auth.hasRole('SUPER_ADMIN') ? 'Admin platform' : 'Petugas check-in' }}</p>
       <h1 id="checkin-title" class="page-intro__title">Validasi tiket</h1>
       <p class="page-intro__lead">
-        Pindai QR tiket atau tempel tokennya, lalu validasi. Setiap tiket hanya
-        dapat digunakan satu kali.
+        Gunakan pemindai QR untuk mengisi token atau tempel tokennya, lalu validasi.
+        Setiap tiket hanya dapat digunakan satu kali.
       </p>
     </header>
 
@@ -224,7 +226,8 @@ async function reset() {
         </ol>
 
         <p class="checkin-aside__note">
-          Halaman ini hanya dapat diakses oleh petugas check-in yang ditugaskan.
+          Akses tersedia bagi SUPER_ADMIN dan petugas CHECK_IN_OFFICER. Petugas hanya
+          dapat memvalidasi tiket untuk event yang ditugaskan.
         </p>
       </aside>
     </div>

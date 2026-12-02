@@ -11,6 +11,8 @@ import api from '@/services/api'
 import { categoryLabel } from '@/utils/categories'
 import { formatEventDate, formatEventTime, formatPrice } from '@/utils/format'
 
+const MAX_PAGES = 50
+
 const events = ref([])
 const loading = ref(false)
 const loadError = ref(null)
@@ -89,8 +91,26 @@ async function load() {
   loadError.value = null
 
   try {
-    const { data } = await api.get('/events', { params: { mine: 1 } })
-    events.value = Array.isArray(data.data) ? data.data : []
+    const collected = []
+    let pageNumber = 1
+
+    while (pageNumber <= MAX_PAGES) {
+      const { data } = await api.get('/events', {
+        params: { mine: 1, page: pageNumber },
+      })
+      const batch = Array.isArray(data.data) ? data.data : []
+      collected.push(...batch)
+
+      const lastPage = Number(data.meta?.last_page ?? 1)
+
+      if (!batch.length || pageNumber >= lastPage) {
+        break
+      }
+
+      pageNumber += 1
+    }
+
+    events.value = collected
   } catch (err) {
     loadError.value = err.response?.data?.message ?? 'Gagal memuat event.'
   } finally {

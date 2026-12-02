@@ -9,7 +9,11 @@ import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
-import { formatDateTime, formatPrice, registrationStatusLabel } from '@/utils/format'
+import {
+  formatCurrencyAmount,
+  formatDateTime,
+  registrationStatusLabel,
+} from '@/utils/format'
 
 const auth = useAuthStore()
 
@@ -33,6 +37,7 @@ const roleTones = {
 
 const isAdmin = computed(() => auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']))
 const isOfficer = computed(() => auth.hasAnyRole(['CHECK_IN_OFFICER', 'SUPER_ADMIN']))
+const isStudent = computed(() => auth.hasRole('STUDENT'))
 
 const quickActions = computed(() => {
   const actions = []
@@ -46,8 +51,11 @@ const quickActions = computed(() => {
     actions.push({ label: 'Buka check-in', to: { name: 'check-in' }, variant: 'secondary' })
   }
 
-  actions.push({ label: 'Tiket saya', to: { name: 'tickets' }, variant: 'secondary' })
-  actions.push({ label: 'Registrasi saya', to: { name: 'registrations' }, variant: 'secondary' })
+  if (isStudent.value && !isAdmin.value && !isOfficer.value) {
+    actions.push({ label: 'Jelajahi event', to: { name: 'events' }, variant: 'primary' })
+    actions.push({ label: 'Tiket saya', to: { name: 'tickets' }, variant: 'secondary' })
+    actions.push({ label: 'Registrasi saya', to: { name: 'registrations' }, variant: 'secondary' })
+  }
 
   return actions
 })
@@ -79,7 +87,7 @@ const platformStats = computed(() => {
     { label: 'Pengguna', value: stats.users_count, lead: true },
     { label: 'Event terbit', value: stats.published_events_count, lead: true },
     { label: 'Registrasi terkonfirmasi', value: stats.confirmed_registrations_count, lead: true },
-    { label: 'Total pembayaran', value: formatPrice(stats.paid_payments_total), lead: true },
+    { label: 'Total pembayaran', value: formatCurrencyAmount(stats.paid_payments_total), lead: true },
     { label: 'Organisasi', value: stats.organizations_count },
     { label: 'Total event', value: stats.events_count },
     { label: 'Registrasi', value: stats.registrations_count },
@@ -100,7 +108,7 @@ const organizationStats = computed(() => {
     { label: 'Event', value: stats.events_count, lead: true },
     { label: 'Registrasi terkonfirmasi', value: stats.confirmed_registrations_count, lead: true },
     { label: 'Tiket', value: stats.tickets_count, lead: true },
-    { label: 'Total pembayaran', value: formatPrice(stats.paid_payments_total), lead: true },
+    { label: 'Total pembayaran', value: formatCurrencyAmount(stats.paid_payments_total), lead: true },
     { label: 'Organisasi', value: stats.organizations_count },
     { label: 'Registrasi', value: stats.registrations_count },
     { label: 'Peserta hadir', value: stats.check_ins_count },
@@ -118,7 +126,7 @@ const studentStats = computed(() => {
     { label: 'Event tersedia', value: stats.available_events_count, lead: true },
     { label: 'Tiket aktif', value: stats.active_tickets_count, lead: true },
     { label: 'Riwayat kehadiran', value: stats.attended_count, lead: true },
-    { label: 'Total pembayaran', value: formatPrice(stats.paid_payments_total), lead: true },
+    { label: 'Total pembayaran', value: formatCurrencyAmount(stats.paid_payments_total), lead: true },
     { label: 'Registrasi', value: stats.registrations_count },
     { label: 'Terkonfirmasi', value: stats.confirmed_registrations_count },
     { label: 'Tiket', value: stats.tickets_count },
@@ -287,7 +295,7 @@ function restOf(stats) {
         <p v-else class="dash-empty">Belum ada event yang ditugaskan untuk akun ini.</p>
       </div>
 
-      <div v-if="report.student" class="dash-section">
+      <div v-if="report.student && isStudent && !isAdmin && !isOfficer" class="dash-section">
         <div class="dash-section__head">
           <div>
             <h2 class="dash-section__title">Aktivitas mahasiswa</h2>

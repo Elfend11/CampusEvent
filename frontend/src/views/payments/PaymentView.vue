@@ -25,7 +25,6 @@ const ticketToken = ref(null)
 const loading = ref(false)
 const processing = ref('')
 const error = ref(null)
-const notice = ref(null)
 
 const registration = computed(() => payment.value?.registration ?? null)
 const event = computed(() => registration.value?.event ?? null)
@@ -87,7 +86,6 @@ async function load() {
 async function simulate(success) {
   processing.value = success ? 'success' : 'failure'
   error.value = null
-  notice.value = null
 
   try {
     const { data } = await api.post(`/payments/${route.params.id}/simulate`, { success })
@@ -96,10 +94,6 @@ async function simulate(success) {
     if (data.ticket_token) {
       ticketToken.value = data.ticket_token
     }
-
-    notice.value = success
-      ? 'Pembayaran simulasi berhasil. Tiket digital Anda sudah diterbitkan.'
-      : 'Pembayaran simulasi gagal. Reservasi masih aktif dan dapat dicoba kembali.'
   } catch (err) {
     const payload = err.response?.data
 
@@ -192,7 +186,6 @@ onMounted(load)
             Reservasi kedaluwarsa pada {{ formatDateTime(registration.expires_at) }}.
           </p>
 
-          <AppAlert v-if="notice" variant="success" class="payment-alert">{{ notice }}</AppAlert>
           <AppAlert v-if="error" variant="error" title="Pembayaran gagal" class="payment-alert">
             {{ error }}
           </AppAlert>

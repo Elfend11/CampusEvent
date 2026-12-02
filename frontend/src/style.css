@@ -421,6 +421,10 @@ textarea {
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
+.auth-form .field .password-control__input {
+  padding-right: 3.25rem;
+}
+
 .auth-form .field input:focus {
   border-color: var(--brand-300);
   box-shadow: 0 0 0 4px rgb(20 184 166 / 12%);

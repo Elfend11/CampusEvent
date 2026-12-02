@@ -72,7 +72,7 @@ function submit() {
               v-model.trim="search"
               type="search"
               name="search"
-              placeholder="Cari seminar, workshop, atau lokasi…"
+              placeholder="Cari event atau lokasi"
               autocomplete="off"
             />
           </div>

@@ -91,6 +91,40 @@ class RegistrationTest extends TestCase
         ]);
     }
 
+    public function test_super_admin_without_student_role_cannot_register(): void
+    {
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $event = $this->freeEvent();
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/registrations', ['event_id' => $event->id])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('registrations', [
+            'user_id' => $admin->id,
+            'event_id' => $event->id,
+        ]);
+    }
+
+    public function test_admin_with_student_role_can_register(): void
+    {
+        $admin = $this->userWithRole(UserRole::STUDENT);
+        UserRoleAssignment::create([
+            'user_id' => $admin->id,
+            'role' => UserRole::SUPER_ADMIN->value,
+        ]);
+        $event = $this->freeEvent();
+
+        $this->actingAs($admin)
+            ->postJson('/api/v1/registrations', ['event_id' => $event->id])
+            ->assertCreated();
+
+        $this->assertDatabaseHas('registrations', [
+            'user_id' => $admin->id,
+            'event_id' => $event->id,
+        ]);
+    }
+
     public function test_student_can_reserve_paid_event_for_ten_minutes(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);

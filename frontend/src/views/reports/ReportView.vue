@@ -8,8 +8,8 @@ import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import api from '@/services/api'
 import {
+  formatCurrencyAmount,
   formatDateTime,
-  formatPrice,
   paymentStatusLabel,
   registrationStatusLabel,
 } from '@/utils/format'
@@ -59,7 +59,7 @@ const summaryGroups = computed(() => {
       metrics: [
         { label: 'Tiket terpakai', value: summary.used_tickets_count },
         { label: 'Check-in', value: summary.check_ins_count },
-        { label: 'Pembayaran diterima', value: formatPrice(summary.paid_payments_total) },
+        { label: 'Pembayaran diterima', value: formatCurrencyAmount(summary.paid_payments_total) },
       ],
     },
   ]

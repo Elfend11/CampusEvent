@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import AppAlert from '@/components/ui/AppAlert.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import PasswordInput from '@/components/ui/PasswordInput.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -28,13 +29,7 @@ async function submit() {
     await auth.login({ email: email.value, password: password.value })
 
     const redirect =
-      typeof route.query.redirect === 'string'
-        ? route.query.redirect
-        : auth.hasRole('SUPER_ADMIN')
-          ? '/dashboard?view=manager'
-          : auth.hasRole('STUDENT')
-            ? '/dashboard?view=student'
-            : '/dashboard'
+      typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
     await router.replace(redirect)
   } catch (err) {
     if (err.response?.status === 403 && err.response.data?.code === 'EMAIL_UNVERIFIED') {
@@ -82,10 +77,9 @@ async function submit() {
 
         <div class="field">
           <label for="password">Password</label>
-          <input
+          <PasswordInput
             id="password"
             v-model="password"
-            type="password"
             name="password"
             autocomplete="current-password"
             placeholder="Masukkan password"
