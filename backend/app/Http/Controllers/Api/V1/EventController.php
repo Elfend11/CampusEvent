@@ -13,6 +13,7 @@ use App\Http\Resources\EventResource;
 use App\Http\Resources\UserResource;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Models\OrganizationCheckInOfficer;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -158,6 +159,16 @@ class EventController extends Controller
 
         $officer = User::findOrFail($request->validated('user_id'));
 
+        abort_unless(
+            $officer->hasRole(UserRole::CHECK_IN_OFFICER)
+                && OrganizationCheckInOfficer::query()
+                    ->where('organization_id', $event->organization_id)
+                    ->where('user_id', $officer->id)
+                    ->exists(),
+            422,
+            'Hanya petugas terverifikasi untuk organisasi event ini yang dapat ditugaskan.',
+        );
+
         $attached = $event->officers()->syncWithoutDetaching([$officer->id]);
 
         if (empty($attached['attached'])) {
@@ -169,6 +180,26 @@ class EventController extends Controller
         return response()->json([
             'data' => new UserResource($officer->load('roles')),
         ], 201);
+    }
+
+    public function officerCandidate(Event $event): JsonResponse
+    {
+        $this->authorize('manageOfficers', $event);
+
+        $assignment = OrganizationCheckInOfficer::query()
+            ->with('user:id,name,email')
+            ->where('organization_id', $event->organization_id)
+            ->first();
+
+        return response()->json([
+            'data' => $assignment
+                ? [
+                    'id' => $assignment->user->id,
+                    'name' => $assignment->user->name,
+                    'email' => $assignment->user->email,
+                ]
+                : null,
+        ]);
     }
 
     public function removeOfficer(Event $event, User $user): Response

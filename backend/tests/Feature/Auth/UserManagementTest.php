@@ -69,6 +69,26 @@ class UserManagementTest extends TestCase
         ]);
     }
 
+    public function test_super_admin_cannot_assign_check_in_officer_role_without_approval(): void
+    {
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $user = $this->userWithRole(UserRole::STUDENT);
+
+        $response = $this->actingAs($admin)->putJson("/api/v1/users/{$user->id}/roles", [
+            'roles' => ['CHECK_IN_OFFICER'],
+        ]);
+
+        $response->assertStatus(422)->assertJsonValidationErrors('roles.0');
+        $this->assertDatabaseHas('user_roles', [
+            'user_id' => $user->id,
+            'role' => UserRole::STUDENT->value,
+        ]);
+        $this->assertDatabaseMissing('user_roles', [
+            'user_id' => $user->id,
+            'role' => UserRole::CHECK_IN_OFFICER->value,
+        ]);
+    }
+
     public function test_student_cannot_manage_users(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);

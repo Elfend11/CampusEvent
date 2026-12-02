@@ -183,14 +183,8 @@ onBeforeUnmount(() => {
                     <span>{{ auth.user?.email }}</span>
                   </div>
 
+                  <RouterLink :to="{ name: 'profile' }" class="account-menu__item">Akun Saya</RouterLink>
                   <RouterLink v-if="isStudent" :to="{ name: 'registrations' }" class="account-menu__item">Registrasi saya</RouterLink>
-
-                  <template v-if="isAdmin || isOfficer">
-                    <p class="account-menu__label">Pengelola</p>
-                    <RouterLink v-if="isAdmin" :to="{ name: 'manage-events' }" class="account-menu__item">Kelola event</RouterLink>
-                    <RouterLink v-if="isAdmin" :to="{ name: 'organizations' }" class="account-menu__item">Organisasi</RouterLink>
-                    <RouterLink v-if="isOfficer" :to="{ name: 'check-in' }" class="account-menu__item">Check-in</RouterLink>
-                  </template>
 
                   <button type="button" class="account-menu__logout" @click="logout">Keluar</button>
                 </div>
@@ -335,18 +329,10 @@ onBeforeUnmount(() => {
             <template v-if="auth.isAuthenticated">
               <RouterLink v-if="isStudent" :to="{ name: 'tickets' }" class="drawer__link" @click="closeMobile()">Tiket saya</RouterLink>
               <RouterLink v-if="isStudent" :to="{ name: 'registrations' }" class="drawer__link" @click="closeMobile()">Registrasi saya</RouterLink>
+              <RouterLink :to="{ name: 'profile' }" class="drawer__link" @click="closeMobile()">Akun Saya</RouterLink>
               <RouterLink :to="{ name: 'dashboard' }" class="drawer__link" @click="closeMobile()">Dashboard</RouterLink>
             </template>
           </nav>
-
-          <div v-if="isAdmin || isOfficer" class="drawer__section">
-            <p class="drawer__label">Pengelola</p>
-            <nav class="drawer__nav" aria-label="Navigasi pengelola">
-              <RouterLink v-if="isAdmin" :to="{ name: 'manage-events' }" class="drawer__link" @click="closeMobile()">Kelola event</RouterLink>
-              <RouterLink v-if="isAdmin" :to="{ name: 'organizations' }" class="drawer__link" @click="closeMobile()">Organisasi</RouterLink>
-              <RouterLink v-if="isOfficer" :to="{ name: 'check-in' }" class="drawer__link" @click="closeMobile()">Check-in</RouterLink>
-            </nav>
-          </div>
 
           <div class="drawer__account">
             <template v-if="auth.isAuthenticated">
@@ -588,17 +574,6 @@ onBeforeUnmount(() => {
   color: var(--brand-700);
 }
 
-.account-menu__label {
-  margin: 0.45rem 0 0.2rem;
-  padding: 0.3rem 0.7rem 0;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
 .account-menu__logout {
   width: 100%;
   min-height: 44px;
@@ -804,21 +779,6 @@ onBeforeUnmount(() => {
 .drawer__link.drawer__link--active {
   background: var(--brand-50);
   color: var(--brand-700);
-}
-
-.drawer__section {
-  padding: 0.6rem 0;
-  border-top: 1px solid var(--border);
-}
-
-.drawer__label {
-  margin: 0;
-  padding: 0 0.7rem;
-  color: var(--muted);
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .drawer__account {

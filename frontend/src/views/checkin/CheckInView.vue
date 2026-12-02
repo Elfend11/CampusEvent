@@ -1,5 +1,6 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { BrowserQRCodeReader } from '@zxing/browser'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import AppAlert from '@/components/ui/AppAlert.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
@@ -9,11 +10,27 @@ import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/format'
 
 const auth = useAuthStore()
+const events = ref([])
+const history = ref([])
+const officerApplications = ref([])
+const selectedEventId = ref('')
+const currentTime = ref(Date.now())
 const token = ref('')
 const loading = ref(false)
+const pageLoading = ref(false)
 const error = ref(null)
+const pageError = ref(null)
+const historyError = ref(null)
+const cameraError = ref(null)
+const cameraActive = ref(false)
 const result = ref(null)
 const tokenField = ref(null)
+const video = ref(null)
+const scanner = new BrowserQRCodeReader()
+
+let scannerControls = null
+let refreshTimer = null
+let clockTimer = null
 
 const ticketStatusLabels = {
   ACTIVE: 'Aktif',
@@ -29,6 +46,76 @@ const ticketStatusTones = {
 
 const isValid = computed(() => Boolean(result.value?.valid))
 const hasResult = computed(() => Boolean(result.value))
+const activeEvents = computed(() => events.value.filter(
+  (event) => Date.parse(event.event_end) >= currentTime.value,
+))
+const latestOfficerApplication = computed(() => officerApplications.value[0] ?? null)
+const noEventsMessage = computed(() => {
+  if (latestOfficerApplication.value?.status === 'DISABLED') {
+    return 'Akses scan petugas ini telah dinonaktifkan oleh admin platform. Riwayat check-in tetap dapat dilihat.'
+  }
+
+  return 'Tidak ada event yang sedang membuka check-in. Event hanya tersedia selama waktu pelaksanaannya.'
+})
+
+async function loadHistory() {
+  historyError.value = null
+
+  try {
+    const { data } = await api.get('/check-in/history')
+    history.value = data.data
+  } catch (requestError) {
+    historyError.value = requestError.response?.data?.message ?? 'Gagal memuat riwayat check-in.'
+  }
+}
+
+async function load() {
+  pageLoading.value = true
+  pageError.value = null
+
+  try {
+    const [eventResponse, historyResponse, applicationResponse] = await Promise.all([
+      api.get('/check-in/events'),
+      api.get('/check-in/history'),
+      auth.hasRole('CHECK_IN_OFFICER')
+        ? api.get('/check-in/officer-applications/me')
+        : Promise.resolve({ data: { data: [] } }),
+    ])
+
+    events.value = eventResponse.data.data
+    history.value = historyResponse.data.data
+    officerApplications.value = applicationResponse.data.data
+
+  } catch (requestError) {
+    pageError.value = requestError.response?.data?.message ?? 'Gagal memuat portal check-in.'
+  } finally {
+    pageLoading.value = false
+  }
+}
+
+async function refreshEvents() {
+  try {
+    const requests = [api.get('/check-in/events')]
+
+    if (auth.hasRole('CHECK_IN_OFFICER')) {
+      requests.push(api.get('/check-in/officer-applications/me'))
+    }
+
+    const [eventResponse, applicationResponse] = await Promise.all(requests)
+    events.value = eventResponse.data.data
+
+    if (applicationResponse) {
+      officerApplications.value = applicationResponse.data.data
+    }
+
+    pageError.value = null
+  } catch (requestError) {
+    events.value = []
+    selectedEventId.value = ''
+    stopCamera()
+    pageError.value = requestError.response?.data?.message ?? 'Event check-in tidak dapat diperbarui.'
+  }
+}
 
 async function submit() {
   const value = token.value.trim()
@@ -43,8 +130,12 @@ async function submit() {
   result.value = null
 
   try {
-    const { data } = await api.post('/check-in/validate', { token: value })
+    const { data } = await api.post('/check-in/validate', {
+      token: value,
+      event_id: Number(selectedEventId.value),
+    })
     result.value = data
+    await loadHistory()
   } catch (err) {
     const payload = err.response?.data
     error.value = payload?.message ?? 'Check-in gagal.'
@@ -52,6 +143,45 @@ async function submit() {
   } finally {
     loading.value = false
   }
+}
+
+async function startCamera() {
+  cameraError.value = null
+
+  if (!selectedEventId.value) {
+    cameraError.value = 'Pilih event sebelum memulai pemindaian.'
+    return
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    cameraError.value = 'Browser tidak mendukung kamera. Gunakan input token manual.'
+    return
+  }
+
+  cameraActive.value = true
+
+  try {
+    scannerControls = await scanner.decodeFromVideoDevice(
+      undefined,
+      video.value,
+      (decoded) => {
+        if (decoded && !loading.value) {
+          token.value = decoded.getText()
+          stopCamera()
+          submit()
+        }
+      },
+    )
+  } catch {
+    cameraActive.value = false
+    cameraError.value = 'Kamera tidak dapat dibuka. Periksa izin kamera atau gunakan input token manual.'
+  }
+}
+
+function stopCamera() {
+  scannerControls?.stop()
+  scannerControls = null
+  cameraActive.value = false
 }
 
 async function reset() {
@@ -62,6 +192,27 @@ async function reset() {
   await nextTick()
   tokenField.value?.focus()
 }
+
+watch(activeEvents, (availableEvents) => {
+  if (!availableEvents.some((event) => String(event.id) === selectedEventId.value)) {
+    selectedEventId.value = availableEvents.length ? String(availableEvents[0].id) : ''
+    stopCamera()
+  }
+})
+
+onMounted(() => {
+  load()
+  clockTimer = window.setInterval(() => {
+    currentTime.value = Date.now()
+  }, 1000)
+  refreshTimer = window.setInterval(refreshEvents, 30000)
+})
+
+onBeforeUnmount(() => {
+  stopCamera()
+  window.clearInterval(clockTimer)
+  window.clearInterval(refreshTimer)
+})
 </script>
 
 <template>
@@ -70,12 +221,27 @@ async function reset() {
       <p class="eyebrow">{{ auth.hasRole('SUPER_ADMIN') ? 'Admin platform' : 'Petugas check-in' }}</p>
       <h1 id="checkin-title" class="page-intro__title">Validasi tiket</h1>
       <p class="page-intro__lead">
-        Gunakan pemindai QR untuk mengisi token atau tempel tokennya, lalu validasi.
+        Pilih event yang sedang berlangsung, lalu pindai QR tiket atau masukkan token secara manual.
         Setiap tiket hanya dapat digunakan satu kali.
       </p>
     </header>
 
-    <div class="checkin-layout">
+    <AppAlert v-if="pageError" variant="error" title="Portal check-in">
+      {{ pageError }}
+    </AppAlert>
+
+    <div v-if="pageLoading && !activeEvents.length" class="checkin-idle" role="status">
+      Memuat event dan riwayat check-in…
+    </div>
+    <div v-else-if="!activeEvents.length" class="no-events" role="status">
+      <h2>Scanner belum tersedia</h2>
+      <p>{{ noEventsMessage }}</p>
+      <p v-if="auth.hasRole('CHECK_IN_OFFICER')" class="no-events__hint">
+        Petugas yang disetujui hanya dapat memindai event organisasi yang ditugaskan kepadanya.
+      </p>
+    </div>
+
+    <div v-else class="checkin-layout">
       <div class="checkin-main">
         <form class="scan-card" @submit.prevent="submit">
           <div class="scan-card__head">
@@ -95,6 +261,47 @@ async function reset() {
           </div>
 
           <div class="field">
+            <label for="checkin-event">Event</label>
+            <select id="checkin-event" v-model="selectedEventId" :disabled="loading">
+              <option
+                v-for="event in activeEvents"
+                :key="event.id"
+                :value="String(event.id)"
+              >
+                {{ event.title }} — {{ event.organization_name }}
+              </option>
+            </select>
+          </div>
+
+          <div class="camera-controls">
+            <AppButton
+              v-if="!cameraActive"
+              type="button"
+              variant="secondary"
+              :disabled="loading || !selectedEventId"
+              @click="startCamera"
+            >
+              Mulai pemindai kamera
+            </AppButton>
+            <AppButton v-else type="button" variant="secondary" @click="stopCamera">
+              Hentikan kamera
+            </AppButton>
+            <p class="camera-controls__hint">Kamera memerlukan izin browser dan koneksi HTTPS atau localhost.</p>
+          </div>
+          <video
+            v-show="cameraActive"
+            ref="video"
+            class="camera-preview"
+            autoplay
+            muted
+            playsinline
+            aria-label="Pratinjau kamera untuk pemindaian tiket"
+          ></video>
+          <AppAlert v-if="cameraError" variant="error" title="Pemindai kamera">
+            {{ cameraError }}
+          </AppAlert>
+
+          <div class="field">
             <label for="ticket-token">Token QR</label>
             <textarea
               id="ticket-token"
@@ -108,7 +315,7 @@ async function reset() {
           </div>
 
           <div class="scan-card__actions">
-            <AppButton type="submit" :loading="loading" :disabled="loading">
+            <AppButton type="submit" :loading="loading" :disabled="loading || !selectedEventId">
               {{ loading ? 'Memvalidasi…' : 'Validasi dan check-in' }}
             </AppButton>
             <AppButton type="button" variant="secondary" :disabled="loading" @click="reset">
@@ -231,6 +438,35 @@ async function reset() {
         </p>
       </aside>
     </div>
+
+    <section class="history-card" aria-labelledby="history-title">
+      <div class="history-card__head">
+        <div>
+          <p class="eyebrow">Aktivitas tercatat</p>
+          <h2 id="history-title">Riwayat check-in</h2>
+        </div>
+        <button type="button" class="history-refresh" :disabled="pageLoading" @click="load">
+          Muat ulang
+        </button>
+      </div>
+
+      <AppAlert v-if="historyError" variant="error" title="Riwayat check-in">
+        {{ historyError }}
+      </AppAlert>
+      <ul v-else-if="history.length" class="history-list">
+        <li v-for="entry in history" :key="entry.id">
+          <div class="history-list__main">
+            <strong>{{ entry.event.title }}</strong>
+            <span>{{ entry.organization_name }} · {{ entry.participant_name }}</span>
+          </div>
+          <div class="history-list__meta">
+            <code>{{ entry.ticket_code }}</code>
+            <time :datetime="entry.checked_in_at">{{ formatDateTime(entry.checked_in_at) }}</time>
+          </div>
+        </li>
+      </ul>
+      <p v-else class="history-empty">Belum ada check-in yang tercatat untuk akun ini.</p>
+    </section>
   </section>
 </template>
 
@@ -266,6 +502,39 @@ async function reset() {
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.8fr);
   gap: 1.25rem;
   align-items: start;
+}
+
+.no-events,
+.history-card {
+  margin-top: 1rem;
+  padding: clamp(1.25rem, 3vw, 1.75rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.no-events {
+  border-style: dashed;
+}
+
+.no-events h2,
+.history-card h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.no-events p,
+.history-empty {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.no-events__hint {
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--border);
 }
 
 .checkin-main {
@@ -343,6 +612,46 @@ async function reset() {
   border-color: var(--brand-300);
   outline: none;
   box-shadow: 0 0 0 4px rgb(20 184 166 / 12%);
+}
+
+.scan-card :deep(.field select) {
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.scan-card :deep(.field select:focus) {
+  border-color: var(--brand-300);
+  outline: none;
+  box-shadow: 0 0 0 4px rgb(20 184 166 / 12%);
+}
+
+.camera-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 1rem 0;
+}
+
+.camera-controls__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.camera-preview {
+  width: 100%;
+  max-height: 24rem;
+  margin: 0 0 1rem;
+  border-radius: var(--radius-lg);
+  background: #0f172a;
+  object-fit: cover;
 }
 
 .scan-card__actions {
@@ -511,6 +820,71 @@ async function reset() {
   line-height: 1.6;
 }
 
+.history-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.history-card__head .eyebrow {
+  margin: 0 0 0.15rem;
+}
+
+.history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.history-list__main,
+.history-list__meta {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.history-list__main span,
+.history-list__meta time {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.history-list__meta {
+  text-align: right;
+}
+
+.history-list__meta code {
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.history-refresh {
+  padding: 0.35rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-700);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.history-refresh:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
 @media (max-width: 860px) {
   .checkin-layout {
     grid-template-columns: 1fr;
@@ -520,6 +894,14 @@ async function reset() {
 @media (max-width: 520px) {
   .scan-card__actions :deep(.btn) {
     flex: 1 1 100%;
+  }
+
+  .history-list li {
+    flex-direction: column;
+  }
+
+  .history-list__meta {
+    text-align: left;
   }
 }
 </style>

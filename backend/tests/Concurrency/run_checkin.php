@@ -14,8 +14,10 @@
 use App\Enums\EventStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
+use App\Models\CheckInOfficerApplication;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Models\OrganizationCheckInOfficer;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
@@ -25,17 +27,26 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
-const DATABASE = 'campusevent_concurrency_checkin';
 const ATTEMPTS = 20;
 const CAPACITY = 5;
 
-putenv('DB_DATABASE='.DATABASE);
+$databaseName = 'campusevent_ci_'.bin2hex(random_bytes(8));
+
+if (! preg_match('/\Acampusevent_ci_[a-f0-9]{16}\z/', $databaseName)) {
+    throw new RuntimeException('Invalid temporary concurrency database name.');
+}
+
+putenv('DB_DATABASE='.$databaseName);
 
 require __DIR__.'/../../vendor/autoload.php';
 
 /** @var Application $app */
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+
+if (! app()->environment('local', 'testing')) {
+    throw new RuntimeException('The concurrency runner only supports local or testing environments.');
+}
 
 $host = env('DB_HOST', '127.0.0.1');
 $port = env('DB_PORT', '3306');
@@ -49,13 +60,55 @@ $adminPdo = new PDO(
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
 );
 
-$adminPdo->exec('DROP DATABASE IF EXISTS `'.DATABASE.'`');
-$adminPdo->exec('CREATE DATABASE `'.DATABASE.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+$schemaCheck = $adminPdo->prepare(
+    'SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ?',
+);
+$schemaCheck->execute([$databaseName]);
+
+if ($schemaCheck->fetchColumn() !== false) {
+    throw new RuntimeException('Refusing to use an existing concurrency database.');
+}
+
+$adminPdo->exec('CREATE DATABASE `'.$databaseName.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+$databaseCreated = true;
 $adminPdo = null;
+
+$cleanupDatabase = static function () use (
+    &$databaseCreated,
+    $databaseName,
+    $host,
+    $port,
+    $username,
+    $password,
+): void {
+    if (! $databaseCreated) {
+        return;
+    }
+
+    try {
+        DB::disconnect();
+        $cleanupPdo = new PDO(
+            "mysql:host={$host};port={$port}",
+            $username,
+            $password,
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+        );
+        $cleanupPdo->exec('DROP DATABASE `'.$databaseName.'`');
+        $databaseCreated = false;
+    } catch (Throwable $exception) {
+        fwrite(STDERR, 'Temporary database cleanup warning: '.$exception->getMessage()."\n");
+    }
+};
+
+register_shutdown_function($cleanupDatabase);
 
 echo "Preparing database and fixtures...\n";
 
-Artisan::call('migrate:fresh', ['--force' => true]);
+$migrationExitCode = Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]);
+
+if ($migrationExitCode !== 0) {
+    throw new RuntimeException('Temporary database migration failed: '.Artisan::output());
+}
 
 $organization = Organization::create([
     'name' => 'Check-in Concurrency Organization',
@@ -71,8 +124,8 @@ $event = Event::create([
     'category' => 'Seminar',
     'registration_start' => now()->subHour(),
     'registration_end' => now()->addHour(),
-    'event_start' => now()->addDay(),
-    'event_end' => now()->addDay()->addHours(2),
+    'event_start' => now()->subHour(),
+    'event_end' => now()->addHours(2),
     'capacity' => CAPACITY,
     'reserved_count' => 0,
     'sold_count' => 0,
@@ -93,6 +146,26 @@ $officer = User::create([
 ]);
 
 UserRoleAssignment::create(['user_id' => $officer->id, 'role' => UserRole::CHECK_IN_OFFICER->value]);
+$admin = User::create([
+    'name' => 'Check-in Concurrency Admin',
+    'email' => 'checkin.admin@campusevent.test',
+    'password' => bcrypt('password'),
+]);
+UserRoleAssignment::create(['user_id' => $admin->id, 'role' => UserRole::SUPER_ADMIN->value]);
+$application = CheckInOfficerApplication::create([
+    'organization_id' => $organization->id,
+    'user_id' => $officer->id,
+    'status' => 'APPROVED',
+    'reviewed_by' => $admin->id,
+    'reviewed_at' => now(),
+]);
+OrganizationCheckInOfficer::create([
+    'organization_id' => $organization->id,
+    'user_id' => $officer->id,
+    'application_id' => $application->id,
+    'approved_by' => $admin->id,
+    'approved_at' => now(),
+]);
 $event->officers()->attach($officer->id);
 
 $registration = $app->make(RegistrationService::class)
@@ -105,7 +178,7 @@ echo 'Starting '.ATTEMPTS." simultaneous check-ins for the same token...\n";
 
 $worker = __DIR__.'/checkin_worker.php';
 $environment = getenv();
-$environment['DB_DATABASE'] = DATABASE;
+$environment['DB_DATABASE'] = $databaseName;
 $environment['APP_ENV'] = 'local';
 
 $startedAt = microtime(true);
@@ -192,19 +265,7 @@ if ($ticketStatus !== TicketStatus::USED) {
 printf("Attempts: %d | Success: %d | Rejected (409): %d | Elapsed: %.2fs\n", ATTEMPTS, $success, $rejected, $elapsed);
 printf("Ticket status: %s | attendance rows: %d\n", $ticketStatus->value, $attendanceCount);
 
-DB::disconnect();
-
-try {
-    $cleanupPdo = new PDO(
-        "mysql:host={$host};port={$port}",
-        $username,
-        $password,
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-    );
-    $cleanupPdo->exec('DROP DATABASE IF EXISTS `'.DATABASE.'`');
-} catch (Throwable $exception) {
-    fwrite(STDERR, 'Cleanup warning: '.$exception->getMessage()."\n");
-}
+$cleanupDatabase();
 
 if ($failures !== []) {
     fwrite(STDERR, "\nFAILED\n");

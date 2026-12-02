@@ -2025,3 +2025,1039 @@ Perjelas kalimat versi patch Symfony di docs/PORTFOLIO.md agar sesuai dengan ver
 Tinjau password literal pada workflow CI. Jangan mengganti kredensial service CI dengan secret yang tidak tersedia atau membuat workflow gagal; pilih pendekatan aman dan valid untuk GitHub Actions.
 
 Jangan mengubah fitur, requirement, permission, alur reservasi/payment/QR/check-in, atau dependency lebih lanjut. Jangan commit/push. Setelah perubahan, jalankan git diff --check, composer validate, composer audit, backend test, frontend build, dan validasi YAML. Laporkan hasil aktual serta file yang berubah.
+
+# 32 - PROMPT — CONSISTENCY REFINEMENT NAVBAR ADMIN CAMPUS EVENT
+
+Lakukan perbaikan UI/UX pada navbar seluruh halaman admin CampusEvent berdasarkan masalah berikut:
+
+Masalah
+
+Saat seluruh halaman dibuka menggunakan akun admin, navbar terlihat tidak konsisten. Pada halaman Jelajahi Event yang diakses dalam konteks admin, navbar menampilkan 5 menu, sedangkan saat membuka Dashboard admin, susunan menu berubah dan hanya menampilkan 3 menu utama ditambah menu lain yang terasa muncul secara terpisah.
+
+Hal ini membuat navigasi admin terasa berubah-ubah dan tidak memiliki struktur yang tetap.
+
+Tujuan
+
+Buat satu sistem navbar khusus admin yang konsisten di seluruh halaman admin CampusEvent.
+
+Ketentuan implementasi
+
+Audit seluruh halaman admin dan komponen navbar yang digunakan saat ini.
+
+Tetapkan satu struktur navigasi admin yang konsisten:
+
+Logo CampusEvent dan badge Pengelola di sebelah kiri.
+
+Menu navigasi admin di bagian tengah.
+
+Aksi Lihat situs dan profil admin di sebelah kanan.
+
+Menu admin harus tetap tersedia dan tidak berubah jumlah maupun susunannya ketika admin berpindah halaman.
+
+Gunakan menu admin berikut sebagai struktur utama:
+
+Dashboard
+
+Event
+
+Organisasi
+
+Check-in
+
+Halaman Jelajahi Event dalam konteks admin harus menggunakan navbar admin yang sama, bukan navbar publik.
+
+Halaman Kelola Event dan halaman terkait pengelolaan event harus tetap mengaktifkan menu Event.
+
+Active state harus mengikuti halaman yang sedang dibuka, tanpa mengubah struktur navbar.
+
+Pertahankan konsistensi tinggi navbar, alignment, spacing, typography, warna, active state, dan dropdown profil.
+
+Jika terdapat menu admin tambahan yang memang diperlukan, integrasikan secara terencana ke struktur navbar yang sama. Jangan menambahkan menu secara kondisional hanya karena halaman tertentu sedang dibuka.
+
+Navbar publik tetap terpisah dan hanya digunakan oleh pengguna publik. Menu admin tidak boleh muncul pada navbar publik, begitu pula menu publik tidak perlu ditampilkan pada navbar admin.
+
+Pastikan pembatasan akses tetap mengikuti autentikasi dan role yang sudah diterapkan. Jangan hanya mengandalkan penyembunyian menu di frontend.
+
+Batasan
+
+Jangan mengubah business logic, API, database, permission, atau alur autentikasi.
+
+Jangan melakukan redesign seluruh halaman.
+
+Jangan mengubah dashboard, kartu statistik, halaman event, atau komponen lain di luar kebutuhan navbar.
+
+Jangan membuat navbar baru yang duplikatif jika komponen navbar admin sudah tersedia. Refactor atau gunakan kembali komponen yang ada.
+
+Jangan menghapus fitur navigasi yang masih dibutuhkan.
+
+Jangan commit atau push perubahan.
+
+Verifikasi
+
+Setelah implementasi:
+
+Buka seluruh halaman admin menggunakan akun admin.
+
+Pastikan navbar memiliki susunan menu yang sama di setiap halaman.
+
+Pastikan active state berubah sesuai halaman.
+
+Pastikan halaman Jelajahi Event dalam konteks admin tidak kembali menggunakan navbar publik.
+
+Pastikan menu publik dan admin tetap terpisah sesuai role.
+
+Jalankan frontend build dan pemeriksaan yang relevan.
+
+Laporkan file yang diubah, hasil verifikasi, serta temuan yang masih tersisa.
+
+Kerjakan langsung berdasarkan struktur repository dan komponen yang sudah ada. Jangan meminta konfirmasi ulang untuk keputusan yang telah ditetapkan dalam prompt ini.
+
+# 33 - AUDIT & IMPLEMENTASI CHECK-IN OFFICER — CAMPUS EVENT
+
+Lakukan audit menyeluruh terhadap fitur Check-in Officer pada repository CampusEvent. Jika fitur atau alurnya belum tersedia, implementasikan sesuai ketentuan bisnis di bawah. Jangan langsung menganggap fitur sudah ada hanya karena role, route, atau menu Check-in ditemukan.
+
+1. Audit kondisi saat ini
+
+Periksa:
+
+Role dan permission yang tersedia, termasuk CHECK_IN_OFFICER.
+
+Model user, organisasi, event, registrasi, tiket, dan check-in.
+
+Route frontend dan backend terkait check-in.
+
+Halaman /check-in, apakah benar memiliki scanner QR atau validasi token.
+
+Mekanisme pendaftaran/pengajuan petugas.
+
+Mekanisme verifikasi admin.
+
+Hubungan petugas dengan organisasi dan event.
+
+Status akun, status penugasan, dan riwayat check-in.
+
+Pengujian yang sudah tersedia.
+
+Bedakan dengan jelas:
+
+Sudah benar-benar diimplementasikan.
+
+Baru tersedia sebagian.
+
+Belum tersedia.
+
+Ada tetapi belum aman atau belum sesuai alur.
+
+Jangan menyimpulkan fitur lengkap hanya berdasarkan keberadaan menu atau route.
+
+2. Ketentuan bisnis Check-in Officer
+
+Check-in Officer adalah perwakilan resmi dari suatu organisasi yang bertugas melakukan validasi tiket peserta pada event organisasi tersebut.
+
+Pengajuan dan verifikasi petugas
+
+Setiap organisasi maksimal memiliki 1 Check-in Officer aktif/terverifikasi.
+
+Perwakilan organisasi mengajukan diri atau diajukan oleh pengelola organisasi sesuai mekanisme yang sudah ada.
+
+Petugas tidak langsung memperoleh hak scan setelah mengajukan.
+
+Admin platform harus memverifikasi dan menyetujui petugas terlebih dahulu.
+
+Status pengajuan minimal mencakup pending, approved, dan rejected.
+
+Admin dapat melihat daftar petugas, organisasi asal, status verifikasi, serta melakukan approve/reject.
+
+Pastikan tidak ada dua petugas aktif yang terverifikasi untuk organisasi yang sama.
+
+Validasi batas satu petugas harus dilakukan di backend dan database/transaksi bila diperlukan, bukan hanya di frontend.
+
+Hak akses petugas
+
+Setelah diverifikasi:
+
+Petugas dapat login menggunakan akun sendiri.
+
+Petugas hanya dapat mengakses portal dan fitur check-in yang sesuai dengan role-nya.
+
+Petugas hanya boleh melakukan scan untuk event milik organisasi yang menjadi tanggung jawabnya.
+
+Petugas tidak boleh mengakses dashboard super admin, pengelolaan pengguna, organisasi lain, atau data pembayaran yang tidak diperlukan.
+
+Petugas tidak boleh mengubah status pembayaran, membuat tiket, atau mengonfirmasi registrasi secara manual.
+
+Petugas yang belum diverifikasi, ditolak, atau dinonaktifkan tidak boleh melakukan scan.
+
+3. Portal dan navigasi berdasarkan role
+
+Pastikan pengalaman pengguna dibedakan berdasarkan role:
+
+Portal Admin
+
+Menampilkan menu pengelolaan petugas/check-in officer.
+
+Admin dapat memverifikasi pengajuan, melihat status petugas, dan menonaktifkan petugas sesuai kewenangan.
+
+Menu admin tidak muncul di portal mahasiswa maupun petugas.
+
+Portal Check-in Officer
+
+Menampilkan halaman check-in dan riwayat check-in.
+
+Tidak menampilkan menu pengelolaan platform.
+
+Scanner hanya tersedia jika petugas sudah diverifikasi dan terdapat event yang masih memungkinkan check-in.
+
+Jika tidak ada event aktif, tampilkan informasi yang jelas dan akses riwayat tetap tersedia.
+
+Portal Mahasiswa
+
+Mahasiswa hanya dapat melihat tiket digital miliknya sendiri.
+
+Mahasiswa menampilkan QR kepada petugas.
+
+Mahasiswa tidak memiliki akses scanner atau validasi check-in.
+
+Menu dan halaman khusus petugas tidak boleh muncul di portal mahasiswa.
+
+Pertahankan pemisahan navbar dan route berdasarkan role yang sudah diterapkan. Jangan merusak konsistensi navbar hasil refinement sebelumnya.
+
+4. Alur scan QR
+
+Implementasikan atau verifikasi alur berikut:
+
+Mahasiswa memiliki tiket yang sudah aktif dan memenuhi syarat pembayaran/konfirmasi.
+
+Mahasiswa membuka tiket digital dan menunjukkan QR.
+
+Petugas login dan membuka halaman Check-in.
+
+Petugas memilih atau membuka event yang menjadi kewenangannya.
+
+Petugas memindai QR menggunakan kamera perangkat.
+
+Backend memvalidasi token QR, status tiket, event, organisasi, dan status check-in.
+
+Jika valid dan belum digunakan, sistem mencatat check-in.
+
+Jika tiket sudah pernah check-in, sistem menolak scan ulang.
+
+Jika tiket tidak valid, belum aktif, event tidak sesuai, atau petugas tidak berwenang, sistem menolak dengan pesan yang sesuai.
+
+Sediakan fallback input kode/token tiket jika scanner kamera tidak dapat digunakan, tetapi tetap lakukan validasi backend yang sama.
+
+QR tidak boleh mengandung data pribadi sensitif secara langsung. Gunakan token aman yang sesuai dengan mekanisme token tiket CampusEvent yang sudah ada.
+
+5. Lifecycle petugas dan event
+
+Perhatikan perbedaan antara status akun petugas dan hak scan untuk event tertentu.
+
+Petugas yang belum diverifikasi tidak dapat scan.
+
+Petugas yang sudah diverifikasi dapat scan selama event yang menjadi kewenangannya memenuhi aturan check-in.
+
+Ketika event selesai, scan untuk event tersebut otomatis tidak tersedia lagi.
+
+Petugas tetap dapat login dan melihat riwayat event serta hasil check-in sebelumnya.
+
+Riwayat bersifat read-only; petugas tidak dapat mengubah atau menghapus catatan check-in.
+
+Jika organisasi memiliki event berikutnya, petugas yang sama dapat memperoleh akses scan untuk event tersebut sesuai status verifikasi dan penugasan.
+
+Jangan menonaktifkan akun secara permanen hanya karena satu event selesai jika hal itu akan menghalangi tugas pada event organisasi berikutnya.
+
+Admin tetap dapat menonaktifkan petugas secara manual. Jika dinonaktifkan, seluruh hak scan harus dicabut.
+
+Gunakan waktu mulai dan selesai event serta aturan check-in yang sudah ada. Jangan mengubah aturan reservasi, pembayaran, expiry, atau token tiket yang menjadi business logic inti CampusEvent.
+
+6. Keamanan dan integritas data
+
+Pastikan:
+
+Validasi role dan ownership dilakukan di backend.
+
+Petugas tidak dapat memanipulasi URL atau request untuk scan event organisasi lain.
+
+Tiket hanya dapat check-in satu kali.
+
+Operasi check-in aman terhadap request bersamaan/duplicate scan.
+
+Catatan check-in menyimpan informasi yang diperlukan, seperti tiket, event, petugas, dan waktu check-in.
+
+Jangan mengembalikan token rahasia atau data pribadi berlebihan dalam response.
+
+Gunakan transaksi dan mekanisme concurrency yang sesuai dengan pola backend yang sudah ada.
+
+7. Batasan pengerjaan
+
+Audit terlebih dahulu, lalu implementasikan bagian yang memang belum ada atau belum sesuai.
+
+Jangan membuat role CHECK_IN_OFFICER duplikat jika sudah tersedia.
+
+Jangan mengubah role Admin dan Mahasiswa yang sudah ada secara sembarangan.
+
+Jangan mengubah business logic pembayaran, reservasi, expiry, kapasitas, atau tiket di luar kebutuhan check-in.
+
+Jangan melakukan reset, restore, atau menghapus data.
+
+Pertahankan semua perubahan lokal yang sudah ada.
+
+Jangan commit atau push.
+
+Jangan membuat data dummy atau mengklaim verifikasi yang tidak benar-benar dilakukan.
+
+8. Verifikasi dan laporan akhir
+
+Setelah implementasi:
+
+Jalankan backend test dan frontend build.
+
+Tambahkan test untuk verifikasi petugas, batas satu petugas per organisasi, ownership event, tiket tidak valid, duplicate scan, event selesai, dan riwayat read-only.
+
+Uji variasi role Admin, Check-in Officer, dan Mahasiswa.
+
+Uji route langsung dan request backend, bukan hanya tampilan navbar.
+
+Laporkan file yang berubah, fitur yang sudah ada sebelumnya, fitur yang ditambahkan, hasil test, dan temuan yang masih tersisa.
+
+Kerjakan berdasarkan struktur dan pola arsitektur repository CampusEvent yang sebenarnya. Jangan meminta konfirmasi ulang untuk ketentuan bisnis yang sudah ditetapkan dalam prompt ini.
+
+# 34 - FINAL VERIFICATION — CHECK-IN OFFICER CAMPUS EVENT
+
+Lanjutkan dari implementasi Check-in Officer yang sudah selesai pada tahap sebelumnya. Jangan mengulang implementasi dari awal. Fokus pada pemeriksaan, perbaikan bug yang ditemukan, penerapan migrasi secara aman, dan verifikasi alur end-to-end.
+
+1. Audit perubahan terbaru
+
+Periksa seluruh perubahan lokal terkait Check-in Officer, termasuk:
+
+Migration baru.
+
+Model dan relasi petugas, organisasi, event, tiket, dan check-in.
+
+Controller, service, middleware, policy, dan route.
+
+Frontend portal petugas, halaman verifikasi admin, scanner QR, dan riwayat.
+
+Test yang sudah ditambahkan.
+
+Pastikan tidak ada perubahan yang merusak fitur CampusEvent sebelumnya, khususnya autentikasi, permission, registrasi, pembayaran, reservasi, expiry, kapasitas event, dan tiket digital.
+
+Jangan menghapus atau menimpa perubahan lokal yang sudah ada.
+
+2. Verifikasi migrasi database
+
+Migration baru dilaporkan belum diterapkan pada database development.
+
+Tinjau isi migration sebelum menjalankannya.
+
+Pastikan migration aman, tidak menghapus data, dan sesuai struktur database saat ini.
+
+Jalankan migration development menggunakan php artisan migrate.
+
+Jangan menggunakan migrate:fresh, db:wipe, reset database, atau perintah destruktif lainnya.
+
+Jika migration gagal, analisis dan perbaiki penyebabnya tanpa menghapus data.
+
+Verifikasi tabel, kolom, index, foreign key, dan constraint yang diperlukan.
+
+Pastikan batas maksimal satu petugas aktif/terverifikasi per organisasi benar-benar dijaga oleh database atau mekanisme transaksi yang aman.
+
+Laporkan migration yang diterapkan dan hasilnya.
+
+3. Verifikasi alur end-to-end
+
+Uji alur berikut menggunakan akun dan data development yang tersedia. Jangan membuat data palsu tanpa kebutuhan dan jangan mengklaim pengujian yang tidak dilakukan.
+
+Pengajuan petugas
+
+Perwakilan organisasi login.
+
+Mengajukan diri sebagai Check-in Officer.
+
+Status pengajuan menjadi pending.
+
+Petugas belum dapat melakukan scan sebelum disetujui.
+
+Admin SUPER_ADMIN melihat pengajuan di portal admin.
+
+Verifikasi admin
+
+Admin menyetujui pengajuan.
+
+Status petugas menjadi approved/verified.
+
+Admin dapat menolak pengajuan dengan alasan jika fitur tersebut tersedia.
+
+Organisasi tidak dapat memiliki lebih dari satu petugas aktif/terverifikasi.
+
+Jika petugas diganti atau dinonaktifkan, hak scan petugas sebelumnya harus dicabut.
+
+Portal Check-in Officer
+
+Petugas terverifikasi login.
+
+Navbar dan halaman mengikuti role Check-in Officer.
+
+Petugas hanya melihat event organisasi yang menjadi kewenangannya.
+
+Petugas tidak dapat mengakses fitur Super Admin atau organisasi lain.
+
+Scanner QR dan input kode manual tersedia jika memang diimplementasikan.
+
+Kamera meminta izin secara benar dan menampilkan pesan yang jelas jika tidak tersedia.
+
+Validasi tiket
+
+Uji:
+
+Tiket valid dan aktif.
+
+Tiket belum dibayar pada event berbayar.
+
+Tiket tidak valid.
+
+Tiket milik event lain.
+
+Tiket milik organisasi lain.
+
+Tiket yang sudah pernah check-in.
+
+Petugas belum diverifikasi.
+
+Petugas sudah dinonaktifkan.
+
+Event sudah selesai atau check-in sudah ditutup.
+
+Pastikan semua validasi dilakukan di backend, bukan hanya frontend.
+
+Event selesai dan riwayat
+
+Setelah event selesai, petugas tidak dapat melakukan scan untuk event tersebut.
+
+Petugas tetap dapat login dan melihat riwayat check-in.
+
+Riwayat bersifat read-only.
+
+Event berikutnya dapat ditangani petugas yang sama sesuai status verifikasi dan penugasan.
+
+Penonaktifan petugas tidak menghapus catatan check-in sebelumnya.
+
+4. Verifikasi keamanan dan concurrency
+
+Pastikan:
+
+Request langsung ke endpoint tidak dapat melewati permission.
+
+Petugas tidak dapat memanipulasi event ID untuk mengakses event organisasi lain.
+
+QR/token tidak membocorkan data pribadi.
+
+Duplicate scan ditolak.
+
+Dua request scan bersamaan tidak menghasilkan dua check-in.
+
+Catatan check-in menyimpan petugas dan waktu yang benar.
+
+Status pembayaran tidak dapat diubah oleh petugas check-in.
+
+Jika concurrency test belum tersedia, tambahkan atau jalankan pengujian yang sesuai dengan arsitektur backend saat ini.
+
+5. Pemeriksaan frontend
+
+Pastikan:
+
+Portal Admin, Check-in Officer, dan Mahasiswa memiliki navigasi sesuai role.
+
+Navbar admin hasil refinement sebelumnya tetap konsisten.
+
+Navbar publik tidak menampilkan menu admin.
+
+Mahasiswa hanya menampilkan QR tiket miliknya.
+
+Petugas memiliki halaman scan dan riwayat.
+
+Admin memiliki halaman verifikasi petugas.
+
+Loading, empty state, error state, dan success state tersedia.
+
+Tidak ada link atau tombol yang mengarah ke route yang tidak tersedia.
+
+6. Regression test
+
+Jalankan:
+
+Backend test suite.
+
+Frontend build.
+
+Pemeriksaan format dan diff.
+
+Test terkait autentikasi, role, tiket, pembayaran, check-in, dan event lifecycle.
+
+Jangan hanya menjalankan test baru; pastikan test lama tetap lulus.
+
+7. Batasan
+
+Jangan menambah fitur baru yang tidak diperlukan untuk menyelesaikan verifikasi.
+
+Jangan mengubah business logic inti CampusEvent tanpa bukti bug dan alasan teknis.
+
+Jangan mengubah API atau schema di luar kebutuhan yang sudah ditetapkan.
+
+Jangan menghapus data development.
+
+Jangan commit atau push.
+
+Jangan menyatakan scanner kamera, concurrency, atau alur end-to-end berhasil jika belum benar-benar diuji.
+
+8. Laporan akhir
+
+Berikan laporan ringkas berisi:
+
+Migration yang diperiksa dan diterapkan.
+
+Alur yang berhasil diuji.
+
+Test dan build beserta hasil aktual.
+
+Bug yang ditemukan dan diperbaiki.
+
+Pengujian yang belum dapat dilakukan.
+
+File yang berubah.
+
+Status repository: perubahan lokal, belum commit/push.
+
+Kerjakan langsung berdasarkan kondisi repository saat ini. Jangan meminta konfirmasi ulang untuk ketentuan yang sudah ditetapkan.
+
+# 35 - IMPLEMENTASI FINAL — PEMISAHAN REGISTRASI MAHASISWA DAN CHECK-IN OFFICER (CIO)
+
+Project: CampusEvent
+Repository: https://github.com/Elfend11/CampusEvent
+Local project: D:\laragon\www\campusevent
+
+1. Konteks dan Keputusan Final
+
+Saya ingin memperbaiki alur registrasi, login, verifikasi, dan dashboard Check-in Officer (CIO) pada CampusEvent.
+
+Saat ini registrasi publik hanya menyediakan mahasiswa. Fitur pengajuan petugas sebelumnya ditempatkan di dropdown/menu mahasiswa, tetapi alur tersebut tidak lagi sesuai dengan rancangan final.
+
+Rancangan final yang harus diterapkan:
+
+Pengguna dapat memilih jalur registrasi sebagai Mahasiswa atau Check-in Officer (CIO).
+
+Registrasi mahasiswa tetap menggunakan mekanisme autentikasi yang sudah final dan tidak boleh berubah.
+
+Registrasi CIO menggunakan form dan alur khusus.
+
+CIO wajib diverifikasi oleh SUPER_ADMIN.
+
+CIO yang masih Pending atau Rejected tidak boleh login ke portal petugas.
+
+CIO baru dapat login setelah pengajuan disetujui admin.
+
+CIO memiliki dashboard, navigasi, dan portal tersendiri, berbeda dari mahasiswa dan admin.
+
+Menu/dropdown “Ajukan Petugas Check-in” di portal mahasiswa harus dihapus.
+
+Jangan menempatkan menu pengajuan CIO di dropdown mahasiswa, dropdown admin, maupun dropdown CIO.
+
+Pendaftaran CIO menjadi entry point resmi melalui halaman registrasi/login, bukan melalui menu setelah login.
+
+Implementasikan keputusan ini secara menyeluruh pada frontend dan backend.
+
+2. Audit Implementasi Sebelum Mengubah Kode
+
+Periksa terlebih dahulu kondisi aktual repository, termasuk:
+
+Sistem autentikasi Laravel Sanctum dan mekanisme token/cookie SPA yang sudah digunakan.
+
+Registrasi dan login mahasiswa.
+
+Role STUDENT, CHECK_IN_OFFICER, dan SUPER_ADMIN.
+
+Model, migration, controller, service, request validation, policy, middleware, dan route terkait CIO.
+
+Mekanisme pengajuan dan approval CIO yang sudah pernah dibuat.
+
+Assignment CIO ke organisasi.
+
+Dashboard, layout, navbar, dropdown, dan route frontend.
+
+Test yang sudah ada untuk Check-in Officer.
+
+Penting: Jangan membuat sistem verifikasi baru yang terpisah apabila mekanisme approval CIO sebelumnya sudah tersedia. Refactor dan gunakan kembali implementasi yang ada agar tidak terjadi data, status, role, atau endpoint ganda.
+
+Laporkan temuan awal secara singkat, lalu lanjutkan implementasi.
+
+3. Halaman Login dan Registrasi
+
+Perbaiki halaman login/registrasi agar pengguna dapat memilih jalur yang sesuai.
+
+Pilihan registrasi
+
+Tampilkan dua pilihan yang jelas:
+
+Daftar sebagai Mahasiswa
+
+Daftar sebagai Check-in Officer
+
+Pilihan ini merupakan entry point registrasi, bukan pilihan role bebas yang langsung memberikan akses.
+
+Registrasi mahasiswa
+
+Pertahankan form, validasi, endpoint, autentikasi, dan mekanisme token mahasiswa yang sudah final.
+
+Jangan mengubah:
+
+Struktur autentikasi mahasiswa yang telah disepakati.
+
+Cara mahasiswa login.
+
+Cara mahasiswa memperoleh dan menggunakan token.
+
+Role default mahasiswa.
+
+Alur dashboard mahasiswa yang sudah berjalan.
+
+Pastikan perubahan registrasi CIO tidak menyebabkan regresi pada mahasiswa.
+
+Registrasi CIO
+
+Buat form registrasi khusus CIO yang terpisah dari form mahasiswa.
+
+Form harus menggunakan field yang memang dibutuhkan berdasarkan struktur data dan aturan bisnis yang sudah ada. Audit terlebih dahulu field yang tersedia; jangan mengarang atau menggandakan field tanpa kebutuhan.
+
+Registrasi CIO harus:
+
+Memvalidasi data secara backend.
+
+Menyimpan permohonan dengan status Pending.
+
+Menghubungkan calon petugas dengan organisasi yang diajukan.
+
+Tidak memberikan role aktif CHECK_IN_OFFICER sebelum approval.
+
+Tidak memberikan akses ke portal CIO sebelum approval.
+
+Menampilkan informasi bahwa akun sedang menunggu verifikasi admin.
+
+Jangan memberikan role CIO hanya berdasarkan pilihan pengguna pada form.
+
+4. Aturan Login CIO dan Status Verifikasi
+
+Implementasikan aturan berikut secara konsisten di backend dan frontend.
+
+Pending
+
+CIO belum boleh login ke portal petugas.
+
+Backend menolak autentikasi atau akses portal dengan respons yang sesuai.
+
+Frontend menampilkan pesan bahwa pendaftaran sedang menunggu verifikasi admin.
+
+Jangan membuat session/token aktif yang memberikan akses CIO sebelum approval.
+
+Approved
+
+Admin menyetujui pendaftaran.
+
+Sistem menetapkan role CHECK_IN_OFFICER secara aman di backend.
+
+Assignment organisasi diaktifkan sesuai aturan yang sudah ada.
+
+CIO dapat login menggunakan akun yang didaftarkan.
+
+Setelah login, CIO diarahkan ke dashboard CIO.
+
+Rejected
+
+CIO tidak boleh login ke portal petugas.
+
+Tampilkan status penolakan dan informasi yang sesuai dengan data yang tersedia.
+
+Jangan menghapus riwayat pengajuan.
+
+Jangan mengubah status Rejected menjadi Approved melalui frontend atau request pengguna.
+
+Pastikan validasi status tidak hanya dilakukan di UI. Backend tetap menjadi sumber otoritas.
+
+5. Verifikasi Admin
+
+Pertahankan atau refactor halaman pengelolaan verifikasi CIO yang sudah tersedia.
+
+Admin SUPER_ADMIN harus dapat:
+
+Melihat daftar pendaftaran CIO.
+
+Melihat detail calon petugas dan organisasi yang diajukan.
+
+Memeriksa status Pending, Approved, atau Rejected.
+
+Menyetujui pendaftaran.
+
+Menolak pendaftaran.
+
+Melihat status dan riwayat verifikasi yang relevan.
+
+Ketika admin menyetujui:
+
+Gunakan transaksi database.
+
+Pastikan role CIO hanya diberikan setelah approval berhasil.
+
+Pastikan assignment organisasi valid.
+
+Pertahankan aturan maksimal satu petugas aktif per organisasi.
+
+Cegah race condition jika dua pengajuan untuk organisasi yang sama disetujui bersamaan.
+
+Jangan membuat assignment ganda.
+
+Ketika admin menolak:
+
+Jangan memberikan role aktif CIO.
+
+Jangan menghapus data pengajuan.
+
+Jangan menambahkan menu “Ajukan Petugas” di portal admin. Admin hanya mengelola dan memverifikasi pendaftaran CIO.
+
+6. Hapus Menu Pengajuan CIO dari Dropdown
+
+Hapus seluruh entry point lama berupa “Ajukan Petugas Check-in” atau nama sejenis dari:
+
+Dropdown akun mahasiswa.
+
+Navbar mahasiswa.
+
+Mobile drawer mahasiswa.
+
+Dropdown admin.
+
+Navbar admin.
+
+Dropdown CIO.
+
+Mobile drawer CIO.
+
+Layout atau menu lain yang menampilkan pengajuan CIO setelah login.
+
+Pastikan tidak ada menu pengajuan lama yang tersisa atau duplikat.
+
+Namun, jangan menghapus halaman dan endpoint verifikasi admin yang memang dibutuhkan. Yang dihapus adalah entry point pengajuan lama dari menu setelah login, bukan fungsi backend approval.
+
+Jika route pengajuan lama sudah tidak digunakan, evaluasi dan rapikan dengan aman. Jangan menghapus route atau data yang masih digunakan oleh proses registrasi baru.
+
+7. Dashboard dan Portal CIO yang Terpisah
+
+CIO harus memiliki beranda yang berbeda dari admin dan mahasiswa.
+
+Buat atau refactor layout khusus CIO sesuai struktur frontend yang sudah ada.
+
+Dashboard CIO dapat menampilkan informasi yang relevan berdasarkan data aktual, seperti:
+
+Identitas petugas.
+
+Organisasi yang diwakili.
+
+Event organisasi yang menjadi tanggung jawabnya.
+
+Status atau ringkasan check-in.
+
+Akses menuju halaman scanning tiket.
+
+Riwayat check-in yang menjadi kewenangannya.
+
+Jangan menampilkan dashboard admin kepada CIO.
+
+Jangan menampilkan dashboard mahasiswa kepada CIO.
+
+Jangan memberikan akses ke:
+
+Manajemen seluruh organisasi.
+
+Manajemen pengguna.
+
+Pengaturan sistem.
+
+Pengelolaan pembayaran.
+
+Laporan global admin.
+
+Event milik organisasi lain.
+
+CIO hanya boleh mengakses event dan data check-in organisasi yang telah ditugaskan kepadanya.
+
+8. Routing dan Role Guard
+
+Periksa dan rapikan routing frontend serta backend.
+
+Pastikan:
+
+Route mahasiswa hanya dapat diakses role mahasiswa.
+
+Route CIO hanya dapat diakses CIO yang sudah Approved dan aktif.
+
+Route admin hanya dapat diakses role admin yang berwenang.
+
+CIO Pending atau Rejected tidak dapat membuka route CIO secara langsung.
+
+Pengguna tidak dapat mengakses portal lain dengan mengganti URL.
+
+Backend memvalidasi role dan status approval pada setiap endpoint sensitif.
+
+Logout dan session/token handling tetap berjalan sesuai autentikasi yang sudah final.
+
+Jangan hanya mengandalkan redirect frontend sebagai keamanan.
+
+9. Database dan Migration
+
+Periksa apakah perubahan membutuhkan migration.
+
+Jika diperlukan:
+
+Buat migration baru yang aman dan kompatibel.
+
+Jangan mengubah atau menghapus data lama tanpa alasan.
+
+Jangan menggunakan migrate:fresh, reset database, atau perintah destruktif.
+
+Jangan menghapus tabel atau riwayat pengajuan CIO.
+
+Jangan membuat tabel approval/assignment duplikat jika struktur sebelumnya sudah memadai.
+
+Jika migration diperlukan untuk development, periksa dan terapkan hanya migration yang aman menggunakan php artisan migrate.
+
+Jangan menjalankan migration destruktif.
+
+10. UI/UX
+
+Pastikan pengalaman pengguna jelas:
+
+Pilihan registrasi mahasiswa dan CIO mudah dibedakan.
+
+Form CIO memiliki penjelasan bahwa pendaftaran harus diverifikasi admin.
+
+Status Pending, Approved, dan Rejected ditampilkan dengan jelas.
+
+Pesan login Pending/Rejected mudah dipahami.
+
+Dashboard CIO memiliki identitas visual dan navigasi yang konsisten dengan CampusEvent.
+
+Tidak ada dropdown kosong, menu duplikat, atau link yang mengarah ke route tidak valid.
+
+Responsive untuk desktop dan mobile.
+
+Loading, empty state, error, dan success state ditangani.
+
+Jangan mengubah desain halaman mahasiswa secara tidak perlu.
+
+11. Testing dan Verifikasi
+
+Tambahkan atau perbarui test untuk memastikan:
+
+Registrasi
+
+Mahasiswa tetap dapat mendaftar seperti sebelumnya.
+
+CIO dapat mendaftar melalui form khusus.
+
+Registrasi CIO menghasilkan status Pending.
+
+Registrasi CIO tidak langsung memberikan role aktif.
+
+Login
+
+Mahasiswa tetap login dengan mekanisme token yang sudah final.
+
+CIO Pending tidak dapat login ke portal CIO.
+
+CIO Rejected tidak dapat login ke portal CIO.
+
+CIO Approved dapat login dan diarahkan ke dashboard CIO.
+
+Approval
+
+Admin dapat menyetujui dan menolak CIO.
+
+Role CIO diberikan setelah approval.
+
+Satu organisasi tidak memiliki lebih dari satu CIO aktif.
+
+Approval bersamaan tidak menghasilkan assignment ganda.
+
+Akses
+
+CIO tidak dapat mengakses dashboard mahasiswa atau admin.
+
+Mahasiswa tidak dapat mengakses portal CIO.
+
+CIO tidak dapat mengakses event organisasi lain.
+
+Backend tetap menolak akses ilegal meskipun URL dimasukkan secara langsung.
+
+UI
+
+Dropdown mahasiswa tidak lagi memiliki menu pengajuan CIO.
+
+Dropdown admin tidak memiliki menu pengajuan CIO.
+
+Dropdown CIO tidak memiliki menu pengajuan CIO.
+
+Registrasi CIO dapat ditemukan dari halaman registrasi/login.
+
+Dashboard CIO berbeda dari dashboard admin dan mahasiswa.
+
+Jalankan:
+
+Backend test suite.
+
+Test terkait autentikasi, registrasi, approval, dan CIO.
+
+Frontend production build.
+
+PHP Pint pada file yang berubah.
+
+git diff --check.
+
+Jangan mengklaim test atau browser verification berhasil jika belum benar-benar dijalankan.
+
+12. Batasan Pekerjaan
+
+Jangan mengubah fitur mahasiswa yang sudah final.
+
+Jangan merusak autentikasi token mahasiswa.
+
+Jangan menghapus fitur scanning QR yang sudah berjalan.
+
+Jangan mengubah aturan validasi tiket, pembayaran, reservation expiry, concurrency, atau check-in idempotency.
+
+Jangan membuat role admin dapat didaftarkan secara publik.
+
+Jangan memberikan role CIO secara otomatis tanpa approval.
+
+Jangan membuat sistem approval ganda.
+
+Jangan menghapus data atau riwayat CIO.
+
+Jangan melakukan commit atau push Git.
+
+13. Laporan Akhir
+
+Setelah implementasi, laporkan:
+
+Perubahan alur registrasi mahasiswa dan CIO.
+
+Cara calon CIO mendaftar.
+
+Cara admin memverifikasi.
+
+Perilaku login untuk Pending, Approved, dan Rejected.
+
+Route dan dashboard CIO yang dibuat atau diperbaiki.
+
+Dropdown/menu lama yang dihapus.
+
+Perubahan backend, frontend, dan migration.
+
+Test yang benar-benar dijalankan beserta hasilnya.
+
+Temuan yang belum selesai atau perlu uji manual.
+
+Status Git dan file yang berubah.
+
+Pastikan hasil akhir benar-benar mengikuti rancangan final ini, bukan sekadar menambahkan tombol atau mengubah tampilan tanpa memperbaiki alur backend.
+
+# 36 - Lakukan perbaikan pada project CampusEvent yang sedang terbuka. Periksa implementasi aktual terlebih dahulu, kemudian perbaiki dua masalah berikut secara menyeluruh.
+
+BUG 1 — Ketidaksesuaian timezone jadwal event
+
+Saya mengisi jadwal event menggunakan waktu WITA (UTC+8), tetapi setelah event dirilis, waktu yang tampil di halaman detail event bergeser.
+
+Contoh:
+
+Waktu yang saya input: 05.00 WITA
+
+Waktu yang tampil setelah dirilis: sekitar 02.00
+
+Selisihnya sekitar 3 jam.
+
+Investigasi seluruh alur tanggal dan waktu:
+
+Form tambah/edit event, khususnya input datetime-local.
+
+Transformasi tanggal sebelum dikirim melalui Axios.
+
+Validasi dan pemrosesan tanggal pada Laravel.
+
+Penyimpanan tanggal di database.
+
+Pengambilan data event dari API.
+
+Formatting tanggal pada halaman detail event, daftar event, dan dashboard terkait.
+
+Tentukan sumber pergeseran timezone berdasarkan kode aktual. Jangan sekadar menambahkan atau mengurangi jam secara hardcoded.
+
+Pastikan:
+
+Waktu yang dimasukkan admin dalam WITA tetap ditampilkan sebagai waktu WITA.
+
+Waktu mulai, selesai, pendaftaran dibuka, dan pendaftaran ditutup konsisten.
+
+Tidak terjadi konversi timezone ganda.
+
+Format tanggal dan waktu konsisten di seluruh frontend.
+
+Event yang sudah tersimpan tidak mengalami perubahan waktu yang tidak disengaja.
+
+Aturan reservasi, batas pendaftaran, dan validasi waktu event tetap berfungsi.
+
+Gunakan pendekatan timezone yang konsisten dan sesuai dengan arsitektur project saat ini. Jika perlu, periksa konfigurasi timezone Laravel, format payload API, serta cara JavaScript mem-parsing datetime.
+
+BUG 2 — Menu Akun Saya belum tersedia
+
+Periksa dropdown navigasi untuk seluruh role:
+
+STUDENT
+
+SUPER_ADMIN / ADMIN sesuai implementasi role project
+
+CHECK_IN_OFFICER (CIO)
+
+Tambahkan menu Akun Saya atau Profil pada dropdown masing-masing role.
+
+Ketentuan:
+
+Menu tampil untuk pengguna yang sudah login.
+
+Setiap role dapat membuka halaman profil miliknya sendiri.
+
+Gunakan identitas pengguna yang sedang login dari mekanisme autentikasi yang sudah ada.
+
+Jangan membuat sistem autentikasi atau tabel pengguna baru.
+
+Jangan menampilkan menu khusus role lain.
+
+Pertahankan dropdown, layout, dan navigasi yang sudah ada.
+
+Jika halaman profil belum tersedia, implementasikan halaman profil yang sesuai dengan struktur frontend saat ini.
+
+Jangan menambahkan menu pengajuan CIO ke dropdown. Pendaftaran/pengajuan CIO tetap melalui alur registrasi publik yang sudah disepakati.
+
+Batasan penting
+
+Jangan menjalankan migrate:fresh, reset database, truncate, atau menghapus data.
+
+Jangan mengubah alur autentikasi mahasiswa yang sudah final.
+
+Jangan merusak proses approval CIO, reservasi, pembayaran, QR ticket, dan check-in.
+
+Jangan commit atau push.
+
+Setelah perbaikan, jalankan test backend yang relevan, frontend build, dan pemeriksaan diff.
+
+Laporkan file yang diubah, akar masalah timezone, solusi yang diterapkan, hasil test, serta bagian yang masih perlu diuji manual di browser.
+
+Kerjakan langsung pada project yang sedang terbuka. Jangan hanya memberikan rekomendasi atau menulis rencana perbaikan.
+
+# 37 -

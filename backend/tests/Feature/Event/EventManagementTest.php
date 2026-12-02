@@ -4,9 +4,11 @@ namespace Tests\Feature\Event;
 
 use App\Enums\EventStatus;
 use App\Enums\UserRole;
+use App\Models\CheckInOfficerApplication;
 use App\Models\Event;
 use App\Models\EventOfficer;
 use App\Models\Organization;
+use App\Models\OrganizationCheckInOfficer;
 use App\Models\OrganizationMember;
 use App\Models\Registration;
 use App\Models\User;
@@ -44,6 +46,25 @@ class EventManagementTest extends TestCase
         ]);
 
         return $user;
+    }
+
+    private function verifyOfficer(User $officer, Organization $organization): void
+    {
+        $admin = User::factory()->create();
+        $application = CheckInOfficerApplication::create([
+            'organization_id' => $organization->id,
+            'user_id' => $officer->id,
+            'status' => 'APPROVED',
+            'reviewed_by' => $admin->id,
+            'reviewed_at' => now(),
+        ]);
+        OrganizationCheckInOfficer::create([
+            'organization_id' => $organization->id,
+            'user_id' => $officer->id,
+            'application_id' => $application->id,
+            'approved_by' => $admin->id,
+            'approved_at' => now(),
+        ]);
     }
 
     /**
@@ -128,6 +149,51 @@ class EventManagementTest extends TestCase
             ->assertJsonPath('data.status', 'DRAFT')
             ->assertJsonPath('data.reserved_count', 0)
             ->assertJsonPath('data.sold_count', 0);
+    }
+
+    public function test_event_schedule_round_trips_as_wita_without_changing_database_wall_time(): void
+    {
+        $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $organization = Organization::factory()->create();
+        $payload = $this->eventPayload($organization, [
+            'registration_start' => '2027-01-15T01:00:00+08:00',
+            'registration_end' => '2027-01-15T03:00:00+08:00',
+            'event_start' => '2027-01-15T05:00:00+08:00',
+            'event_end' => '2027-01-15T07:00:00+08:00',
+        ]);
+
+        $response = $this->actingAs($superAdmin)
+            ->postJson('/api/v1/events', $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.registration_start', '2027-01-15T01:00:00+08:00')
+            ->assertJsonPath('data.registration_end', '2027-01-15T03:00:00+08:00')
+            ->assertJsonPath('data.event_start', '2027-01-15T05:00:00+08:00')
+            ->assertJsonPath('data.event_end', '2027-01-15T07:00:00+08:00');
+
+        $eventId = $response->json('data.id');
+
+        $this->assertDatabaseHas('events', [
+            'id' => $eventId,
+            'registration_start' => '2027-01-15 01:00:00',
+            'registration_end' => '2027-01-15 03:00:00',
+            'event_start' => '2027-01-15 05:00:00',
+            'event_end' => '2027-01-15 07:00:00',
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->putJson("/api/v1/events/{$eventId}", [
+                'event_start' => '2027-01-15T06:00:00+08:00',
+                'event_end' => '2027-01-15T08:00:00+08:00',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.event_start', '2027-01-15T06:00:00+08:00')
+            ->assertJsonPath('data.event_end', '2027-01-15T08:00:00+08:00');
+
+        $this->assertDatabaseHas('events', [
+            'id' => $eventId,
+            'event_start' => '2027-01-15 06:00:00',
+            'event_end' => '2027-01-15 08:00:00',
+        ]);
     }
 
     public function test_organization_admin_cannot_create_event_for_other_organization(): void
@@ -226,6 +292,7 @@ class EventManagementTest extends TestCase
     {
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
         $event = Event::factory()->create(['status' => EventStatus::DRAFT]);
+        $this->verifyOfficer($officer, $event->organization);
         EventOfficer::create(['event_id' => $event->id, 'user_id' => $officer->id]);
 
         $this->actingAs($officer)
@@ -265,6 +332,7 @@ class EventManagementTest extends TestCase
         $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $event = Event::factory()->create();
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+        $this->verifyOfficer($officer, $event->organization);
 
         $this->actingAs($superAdmin)
             ->postJson("/api/v1/events/{$event->id}/officers", ['user_id' => $officer->id])

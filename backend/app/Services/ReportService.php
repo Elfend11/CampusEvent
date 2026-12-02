@@ -220,7 +220,7 @@ class ReportService
         return [
             'available_events_count' => Event::query()
                 ->where('status', EventStatus::PUBLISHED->value)
-                ->where('registration_end', '>=', now())
+                ->where('registration_end', '>=', now('Asia/Makassar'))
                 ->count(),
             'registrations_count' => $user->registrations()->count(),
             'confirmed_registrations_count' => $user->registrations()
@@ -245,7 +245,7 @@ class ReportService
             'upcoming_events' => EventResource::collection(
                 Event::query()
                     ->where('status', EventStatus::PUBLISHED->value)
-                    ->where('event_start', '>=', now())
+                    ->where('event_start', '>=', now('Asia/Makassar'))
                     ->with('organization')
                     ->orderBy('event_start')
                     ->limit(5)

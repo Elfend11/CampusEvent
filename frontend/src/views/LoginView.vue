@@ -15,10 +15,23 @@ const email = ref('')
 const password = ref('')
 const error = ref(null)
 const notice = ref(
-  route.query.verified === '1' ? 'Email berhasil diverifikasi. Silakan login.' : null,
+  route.query.verified === '1'
+    ? route.query.type === 'officer'
+      ? 'Email berhasil diverifikasi. Pendaftaran Check-in Officer Anda menunggu verifikasi admin platform.'
+      : 'Email berhasil diverifikasi. Silakan login.'
+    : null,
 )
 const unverifiedEmail = ref(null)
 const submitting = ref(false)
+
+function defaultRoute(user) {
+  const roles = user?.roles ?? []
+  const officerOnly =
+    roles.includes('CHECK_IN_OFFICER') &&
+    !roles.some((role) => ['SUPER_ADMIN', 'ORGANIZATION_ADMIN'].includes(role))
+
+  return officerOnly ? '/officer' : '/dashboard'
+}
 
 async function submit() {
   submitting.value = true
@@ -26,15 +39,22 @@ async function submit() {
   unverifiedEmail.value = null
 
   try {
-    await auth.login({ email: email.value, password: password.value })
+    const user = await auth.login({ email: email.value, password: password.value })
 
     const redirect =
-      typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
+      typeof route.query.redirect === 'string' ? route.query.redirect : defaultRoute(user)
     await router.replace(redirect)
   } catch (err) {
-    if (err.response?.status === 403 && err.response.data?.code === 'EMAIL_UNVERIFIED') {
+    const code = err.response?.data?.code
+
+    if (err.response?.status === 403 && code === 'EMAIL_UNVERIFIED') {
       unverifiedEmail.value = email.value
       error.value = err.response.data?.message ?? 'Email belum diverifikasi.'
+    } else if (
+      err.response?.status === 403 &&
+      ['CIO_PENDING', 'CIO_REJECTED', 'CIO_DISABLED'].includes(code)
+    ) {
+      error.value = err.response.data?.message ?? 'Akun petugas check-in belum dapat digunakan.'
     } else if (err.response?.status === 422) {
       error.value = err.response.data?.errors?.email?.[0] ?? 'Email atau password tidak sesuai.'
     } else if (err.response?.status === 429) {
@@ -107,7 +127,9 @@ async function submit() {
 
       <p class="auth-foot">
         Belum punya akun?
-        <RouterLink to="/register">Daftar sebagai mahasiswa</RouterLink>
+        <RouterLink :to="{ name: 'register-student' }">Daftar sebagai Mahasiswa</RouterLink>
+        <span aria-hidden="true"> · </span>
+        <RouterLink :to="{ name: 'register-officer' }">Daftar sebagai Check-in Officer</RouterLink>
       </p>
     </div>
   </section>

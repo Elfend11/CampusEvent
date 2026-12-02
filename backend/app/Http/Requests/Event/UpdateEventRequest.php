@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Event;
 
+use App\Models\Event;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Validator;
 
 class UpdateEventRequest extends FormRequest
@@ -35,23 +37,33 @@ class UpdateEventRequest extends FormRequest
     {
         return [
             function (Validator $validator) {
-                /** @var \App\Models\Event $event */
+                foreach (['registration_start', 'registration_end', 'event_start', 'event_end'] as $field) {
+                    if ($validator->errors()->has($field)) {
+                        return;
+                    }
+                }
+
+                /** @var Event $event */
                 $event = $this->route('event');
 
-                $registrationStart = $this->input('registration_start', $event->registration_start);
-                $registrationEnd = $this->input('registration_end', $event->registration_end);
-                $eventStart = $this->input('event_start', $event->event_start);
-                $eventEnd = $this->input('event_end', $event->event_end);
+                $parseSchedule = static fn ($value) => $value instanceof \DateTimeInterface
+                    ? Carbon::instance($value)->setTimezone('Asia/Makassar')
+                    : Carbon::parse($value, 'Asia/Makassar');
 
-                if (strtotime((string) $registrationEnd) < strtotime((string) $registrationStart)) {
+                $registrationStart = $parseSchedule($this->input('registration_start', $event->registration_start));
+                $registrationEnd = $parseSchedule($this->input('registration_end', $event->registration_end));
+                $eventStart = $parseSchedule($this->input('event_start', $event->event_start));
+                $eventEnd = $parseSchedule($this->input('event_end', $event->event_end));
+
+                if ($registrationEnd->lt($registrationStart)) {
                     $validator->errors()->add('registration_end', 'Waktu selesai pendaftaran harus setelah waktu mulai pendaftaran.');
                 }
 
-                if (strtotime((string) $eventStart) < strtotime((string) $registrationEnd)) {
+                if ($eventStart->lt($registrationEnd)) {
                     $validator->errors()->add('event_start', 'Waktu mulai event harus setelah waktu selesai pendaftaran.');
                 }
 
-                if (strtotime((string) $eventEnd) <= strtotime((string) $eventStart)) {
+                if ($eventEnd->lte($eventStart)) {
                     $validator->errors()->add('event_end', 'Waktu selesai event harus setelah waktu mulai event.');
                 }
 

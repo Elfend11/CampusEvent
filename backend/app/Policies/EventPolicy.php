@@ -6,6 +6,7 @@ use App\Enums\EventStatus;
 use App\Enums\UserRole;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Models\OrganizationCheckInOfficer;
 use App\Models\User;
 
 class EventPolicy
@@ -85,8 +86,10 @@ class EventPolicy
 
     private function isAssignedOfficer(User $user, Event $event): bool
     {
-        return $event->eventOfficers()
-            ->where('user_id', $user->id)
-            ->exists();
+        return $event->eventOfficers()->where('user_id', $user->id)->exists()
+            && OrganizationCheckInOfficer::query()
+                ->where('organization_id', $event->organization_id)
+                ->where('user_id', $user->id)
+                ->exists();
     }
 }

@@ -181,7 +181,7 @@ class RegistrationService
             abort(422, 'Event tidak tersedia untuk pendaftaran.');
         }
 
-        $now = now();
+        $now = now('Asia/Makassar');
 
         if ($now->lt($event->registration_start)) {
             abort(422, 'Pendaftaran belum dibuka.');

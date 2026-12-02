@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\TicketStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Ticket\ValidateTicketRequest;
+use App\Http\Resources\CheckInTicketResource;
 use App\Http\Resources\TicketResource;
 use App\Models\Ticket;
+use App\Services\CheckInService;
 use App\Services\TicketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,32 +49,23 @@ class TicketController extends Controller
 
     public function validateToken(
         ValidateTicketRequest $request,
-        TicketService $service,
+        CheckInService $service,
     ): JsonResponse {
-        $ticket = $service->findByToken($request->validated('token'));
+        $result = $service->validateToken(
+            $request->user(),
+            $request->validated('token'),
+            $request->validated('event_id'),
+        );
+        $payload = [
+            'data' => $result['ticket'] !== null
+                ? (new CheckInTicketResource($result['ticket']))->resolve()
+                : null,
+        ];
 
-        if ($ticket === null) {
-            return response()->json(['message' => 'Tiket tidak ditemukan.'], 404);
+        if ($result['error'] !== null) {
+            return response()->json(['message' => $result['error'], ...$payload], $result['status']);
         }
 
-        if ($ticket->status !== TicketStatus::ACTIVE) {
-            return response()->json([
-                'message' => 'Tiket tidak aktif atau sudah digunakan.',
-                'data' => new TicketResource($ticket),
-            ], 409);
-        }
-
-        if ($request->filled('event_id')
-            && $ticket->registration->event_id !== $request->integer('event_id')) {
-            return response()->json([
-                'message' => 'Tiket bukan untuk event ini.',
-                'data' => new TicketResource($ticket),
-            ], 422);
-        }
-
-        return response()->json([
-            'valid' => true,
-            'data' => new TicketResource($ticket),
-        ]);
+        return response()->json(['valid' => true, ...$payload]);
     }
 }

@@ -36,6 +36,18 @@ const router = createRouter({
       meta: { guestOnly: true, layout: 'student' },
     },
     {
+      path: '/register/student',
+      name: 'register-student',
+      component: () => import('@/views/RegisterStudentView.vue'),
+      meta: { guestOnly: true, layout: 'student' },
+    },
+    {
+      path: '/register/officer',
+      name: 'register-officer',
+      component: () => import('@/views/RegisterOfficerView.vue'),
+      meta: { guestOnly: true, layout: 'student' },
+    },
+    {
       path: '/verify-email',
       name: 'verify-email',
       component: () => import('@/views/VerifyEmailView.vue'),
@@ -45,6 +57,12 @@ const router = createRouter({
       path: '/dashboard',
       name: 'dashboard',
       component: () => import('@/views/DashboardView.vue'),
+      meta: { requiresAuth: true, layout: 'student' },
+    },
+    {
+      path: '/profile',
+      name: 'profile',
+      component: () => import('@/views/ProfileView.vue'),
       meta: { requiresAuth: true, layout: 'student' },
     },
     {
@@ -108,6 +126,18 @@ const router = createRouter({
       meta: { requiresAuth: true, roles: ['CHECK_IN_OFFICER', 'SUPER_ADMIN'] },
     },
     {
+      path: '/officer',
+      name: 'officer-dashboard',
+      component: () => import('@/views/OfficerDashboardView.vue'),
+      meta: { requiresAuth: true, roles: ['CHECK_IN_OFFICER'], layout: 'officer' },
+    },
+    {
+      path: '/admin/check-in-officers',
+      name: 'manage-check-in-officers',
+      component: () => import('@/views/checkin/CheckInOfficersView.vue'),
+      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+    },
+    {
       path: '/manage/events',
       name: 'manage-events',
       component: () => import('@/views/events/ManageEventsView.vue'),
@@ -145,12 +175,21 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
 
+  const isOfficerOnly =
+    auth.hasRole('CHECK_IN_OFFICER') &&
+    !auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN'])
+
   if (to.meta.guestOnly && auth.isAuthenticated) {
-    return { name: 'dashboard' }
+    return { name: isOfficerOnly ? 'officer-dashboard' : 'dashboard' }
   }
 
   if (to.meta.roles && !to.meta.roles.some((role) => auth.roles.includes(role))) {
-    return { name: 'dashboard' }
+    return { name: isOfficerOnly ? 'officer-dashboard' : 'dashboard' }
+  }
+
+  // Check-in officers use their own portal instead of the student dashboard.
+  if (isOfficerOnly && to.name === 'dashboard') {
+    return { name: 'officer-dashboard' }
   }
 
   return true

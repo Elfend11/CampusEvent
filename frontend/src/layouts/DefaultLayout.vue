@@ -17,15 +17,24 @@ const menuButton = ref(null)
 const drawerClose = ref(null)
 
 const isAdmin = computed(() => auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']))
+const isSuperAdmin = computed(() => auth.hasRole('SUPER_ADMIN'))
 const isOfficer = computed(() => auth.hasAnyRole(['CHECK_IN_OFFICER', 'SUPER_ADMIN']))
-const isStudent = computed(() => auth.hasRole('STUDENT'))
-const isEventsRoute = computed(() => ['events', 'event-detail'].includes(route.name))
-const isManageEventsRoute = computed(() =>
-  ['manage-events', 'event-create', 'event-edit'].includes(route.name),
+const isDashboardRoute = computed(() => route.name === 'dashboard')
+const isEventRoute = computed(() =>
+  [
+    'events',
+    'event-detail',
+    'manage-events',
+    'event-create',
+    'event-edit',
+    'event-report',
+  ].includes(route.name),
 )
 const isOrganizationsRoute = computed(() =>
   ['organizations', 'organization-detail'].includes(route.name),
 )
+const isCheckInRoute = computed(() => route.name === 'check-in')
+const isOfficerManagementRoute = computed(() => route.name === 'manage-check-in-officers')
 
 const initials = computed(() => {
   const name = auth.user?.name?.trim()
@@ -149,35 +158,54 @@ onBeforeUnmount(() => {
 
         <nav class="admin-nav" aria-label="Navigasi pengelola">
           <RouterLink
-            :to="{ name: 'events' }"
+            :to="{ name: 'dashboard' }"
             class="admin-link"
-            :class="{ 'admin-link--active': isEventsRoute }"
+            :class="{ 'admin-link--active': isDashboardRoute }"
+            :aria-current="isDashboardRoute ? 'page' : undefined"
           >
-            Event
+            Dashboard
           </RouterLink>
-          <RouterLink :to="{ name: 'dashboard' }" class="admin-link">Dashboard</RouterLink>
           <RouterLink
             v-if="isAdmin"
             :to="{ name: 'manage-events' }"
             class="admin-link"
-            :class="{ 'admin-link--active': isManageEventsRoute }"
+            :class="{ 'admin-link--active': isEventRoute }"
+            :aria-current="isEventRoute ? 'page' : undefined"
           >
-            Kelola event
+            Event
           </RouterLink>
           <RouterLink
             v-if="isAdmin"
             :to="{ name: 'organizations' }"
             class="admin-link"
             :class="{ 'admin-link--active': isOrganizationsRoute }"
+            :aria-current="isOrganizationsRoute ? 'page' : undefined"
           >
             Organisasi
           </RouterLink>
-          <RouterLink v-if="isOfficer" :to="{ name: 'check-in' }" class="admin-link">Check-in</RouterLink>
+          <RouterLink
+            v-if="isSuperAdmin"
+            :to="{ name: 'manage-check-in-officers' }"
+            class="admin-link"
+            :class="{ 'admin-link--active': isOfficerManagementRoute }"
+            :aria-current="isOfficerManagementRoute ? 'page' : undefined"
+          >
+            Petugas
+          </RouterLink>
+          <RouterLink
+            v-if="isOfficer"
+            :to="{ name: 'check-in' }"
+            class="admin-link"
+            :class="{ 'admin-link--active': isCheckInRoute }"
+            :aria-current="isCheckInRoute ? 'page' : undefined"
+          >
+            Check-in
+          </RouterLink>
         </nav>
 
         <div class="admin-actions">
-          <RouterLink to="/" class="site-link">
-            Lihat situs
+          <RouterLink to="/" class="site-link" aria-label="Lihat situs">
+            <span class="site-link__label">Lihat situs</span>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M7 17 17 7M9 7h8v8" />
             </svg>
@@ -202,8 +230,7 @@ onBeforeUnmount(() => {
                   <strong>{{ auth.user?.name }}</strong>
                   <span>{{ auth.user?.email }}</span>
                 </div>
-                <RouterLink v-if="isStudent" :to="{ name: 'registrations' }" class="account-menu__item">Registrasi saya</RouterLink>
-                <RouterLink v-if="isStudent" :to="{ name: 'tickets' }" class="account-menu__item">Tiket saya</RouterLink>
+                <RouterLink :to="{ name: 'profile' }" class="account-menu__item">Akun Saya</RouterLink>
                 <button type="button" class="account-menu__logout" @click="logout">Keluar</button>
               </div>
             </Transition>
@@ -273,50 +300,63 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <p class="drawer__label">Jelajahi</p>
-          <nav class="drawer__nav" aria-label="Navigasi umum">
-            <RouterLink to="/" class="drawer__link" @click="closeMobile()">Beranda</RouterLink>
+          <p class="drawer__label">Navigasi pengelola</p>
+          <nav class="drawer__nav" aria-label="Navigasi pengelola">
             <RouterLink
-              :to="{ name: 'events' }"
+              :to="{ name: 'dashboard' }"
               class="drawer__link"
-              :class="{ 'drawer__link--active': isEventsRoute }"
+              :class="{ 'drawer__link--active': isDashboardRoute }"
+              :aria-current="isDashboardRoute ? 'page' : undefined"
+              @click="closeMobile()"
+            >
+              Dashboard
+            </RouterLink>
+            <RouterLink
+              v-if="isAdmin"
+              :to="{ name: 'manage-events' }"
+              class="drawer__link"
+              :class="{ 'drawer__link--active': isEventRoute }"
+              :aria-current="isEventRoute ? 'page' : undefined"
               @click="closeMobile()"
             >
               Event
             </RouterLink>
+            <RouterLink
+              v-if="isAdmin"
+              :to="{ name: 'organizations' }"
+              class="drawer__link"
+              :class="{ 'drawer__link--active': isOrganizationsRoute }"
+              :aria-current="isOrganizationsRoute ? 'page' : undefined"
+              @click="closeMobile()"
+            >
+              Organisasi
+            </RouterLink>
+            <RouterLink
+              v-if="isSuperAdmin"
+              :to="{ name: 'manage-check-in-officers' }"
+              class="drawer__link"
+              :class="{ 'drawer__link--active': isOfficerManagementRoute }"
+              :aria-current="isOfficerManagementRoute ? 'page' : undefined"
+              @click="closeMobile()"
+            >
+              Petugas
+            </RouterLink>
+            <RouterLink
+              v-if="isOfficer"
+              :to="{ name: 'check-in' }"
+              class="drawer__link"
+              :class="{ 'drawer__link--active': isCheckInRoute }"
+              :aria-current="isCheckInRoute ? 'page' : undefined"
+              @click="closeMobile()"
+            >
+              Check-in
+            </RouterLink>
           </nav>
 
-          <p class="drawer__label">Akun</p>
-          <nav class="drawer__nav" aria-label="Navigasi akun">
-            <RouterLink :to="{ name: 'dashboard' }" class="drawer__link" @click="closeMobile()">Dashboard</RouterLink>
-            <RouterLink v-if="isStudent" :to="{ name: 'registrations' }" class="drawer__link" @click="closeMobile()">Registrasi saya</RouterLink>
-            <RouterLink v-if="isStudent" :to="{ name: 'tickets' }" class="drawer__link" @click="closeMobile()">Tiket saya</RouterLink>
-          </nav>
-
-          <template v-if="isAdmin || isOfficer">
-            <p class="drawer__label">Manajemen</p>
-            <nav class="drawer__nav" aria-label="Navigasi manajemen">
-              <RouterLink
-                v-if="isAdmin"
-                :to="{ name: 'manage-events' }"
-                class="drawer__link"
-                :class="{ 'drawer__link--active': isManageEventsRoute }"
-                @click="closeMobile()"
-              >
-                Kelola event
-              </RouterLink>
-              <RouterLink
-                v-if="isAdmin"
-                :to="{ name: 'organizations' }"
-                class="drawer__link"
-                :class="{ 'drawer__link--active': isOrganizationsRoute }"
-                @click="closeMobile()"
-              >
-                Organisasi
-              </RouterLink>
-              <RouterLink v-if="isOfficer" :to="{ name: 'check-in' }" class="drawer__link" @click="closeMobile()">Check-in</RouterLink>
-            </nav>
-          </template>
+          <div class="drawer__section">
+            <RouterLink :to="{ name: 'profile' }" class="drawer__link" @click="closeMobile()">Akun Saya</RouterLink>
+            <RouterLink to="/" class="drawer__link" @click="closeMobile()">Lihat situs</RouterLink>
+          </div>
 
           <div class="drawer__account">
             <div class="drawer__user">
@@ -359,7 +399,8 @@ onBeforeUnmount(() => {
 }
 
 .admin-header__inner {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   width: 100%;
   max-width: var(--container);
   min-height: 66px;
@@ -412,8 +453,8 @@ onBeforeUnmount(() => {
 .admin-nav {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.1rem;
-  margin-left: auto;
 }
 
 .admin-link {
@@ -442,8 +483,8 @@ onBeforeUnmount(() => {
 .admin-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.5rem;
-  margin-left: auto;
 }
 
 .site-link {
@@ -693,6 +734,11 @@ onBeforeUnmount(() => {
   color: var(--brand-700);
 }
 
+.drawer__section {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--border);
+}
+
 .drawer__account {
   display: flex;
   flex-direction: column;
@@ -763,11 +809,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1120px) {
-  .admin-brand__tag,
-  .site-link {
-    display: none;
-  }
-
   .admin-link {
     padding: 0 0.55rem;
     font-size: 0.78rem;
@@ -777,10 +818,6 @@ onBeforeUnmount(() => {
 @media (max-width: 940px) {
   .admin-nav {
     display: none;
-  }
-
-  .admin-actions {
-    margin-left: auto;
   }
 
   .account__name {
@@ -793,6 +830,12 @@ onBeforeUnmount(() => {
 
   .admin-header__inner {
     min-height: 62px;
+  }
+}
+
+@media (max-width: 520px) {
+  .site-link__label {
+    display: none;
   }
 }
 

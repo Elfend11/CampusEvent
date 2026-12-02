@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Organization extends Model
 {
@@ -36,5 +37,10 @@ class Organization extends Model
         return $this->belongsToMany(User::class, 'organization_members')
             ->withPivot('role')
             ->withTimestamps();
+    }
+
+    public function checkInOfficer(): HasOne
+    {
+        return $this->hasOne(OrganizationCheckInOfficer::class);
     }
 }

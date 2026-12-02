@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\WitaDateTime;
 use App\Enums\EventStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -34,10 +35,10 @@ class Event extends Model
     protected function casts(): array
     {
         return [
-            'registration_start' => 'datetime',
-            'registration_end' => 'datetime',
-            'event_start' => 'datetime',
-            'event_end' => 'datetime',
+            'registration_start' => WitaDateTime::class,
+            'registration_end' => WitaDateTime::class,
+            'event_start' => WitaDateTime::class,
+            'event_end' => WitaDateTime::class,
             'capacity' => 'integer',
             'reserved_count' => 'integer',
             'sold_count' => 'integer',

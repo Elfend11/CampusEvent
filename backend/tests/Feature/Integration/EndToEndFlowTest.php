@@ -106,7 +106,7 @@ class EndToEndFlowTest extends TestCase
         $officer = $this->createTestUser(
             'Petugas Check-in',
             'officer@campusevent.test',
-            [UserRole::CHECK_IN_OFFICER],
+            [UserRole::STUDENT],
         );
         $student = $this->createTestUser(
             'Mahasiswa Peserta',
@@ -120,6 +120,23 @@ class EndToEndFlowTest extends TestCase
                 'role' => 'ADMIN',
             ])
             ->assertCreated();
+        $this->actingAs($superAdmin)
+            ->postJson("/api/v1/organizations/{$organization['id']}/members", [
+                'user_id' => $officer->id,
+                'role' => 'MEMBER',
+            ])
+            ->assertCreated();
+
+        $officerApplication = $this->actingAs($officer)
+            ->postJson('/api/v1/check-in/officer-applications', [
+                'organization_id' => $organization['id'],
+            ])
+            ->assertCreated()
+            ->json('data');
+        $this->actingAs($superAdmin)
+            ->postJson("/api/v1/check-in/officer-applications/{$officerApplication['id']}/approve")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'APPROVED');
 
         // 3. Admin Organisasi logs in and creates an event.
         $this->login($orgAdmin);
@@ -228,15 +245,22 @@ class EndToEndFlowTest extends TestCase
             ->assertJsonPath('data.0.id', $ticket['id']);
 
         // 9. Petugas scans the QR token and attendance is recorded.
+        Event::findOrFail($event['id'])->update([
+            'event_start' => now()->subHour(),
+            'event_end' => now()->addHours(2),
+        ]);
         $this->login($officer);
 
         $checkIn = $this->actingAs($officer)
-            ->postJson('/api/v1/check-in/validate', ['token' => $token])
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event['id'],
+            ])
             ->assertOk()
             ->assertJsonPath('valid', true)
             ->assertJsonPath('data.status', TicketStatus::USED->value)
             ->assertJsonPath('data.event.id', $event['id'])
-            ->assertJsonPath('data.owner.id', $student->id);
+            ->assertJsonPath('data.owner.name', $student->name);
 
         $this->assertNotNull($checkIn->json('data.attendance.checked_in_at'));
         $this->assertDatabaseHas('attendances', [
@@ -246,7 +270,10 @@ class EndToEndFlowTest extends TestCase
 
         // 10. A second scan is rejected and no duplicate attendance exists.
         $this->actingAs($officer)
-            ->postJson('/api/v1/check-in/validate', ['token' => $token])
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event['id'],
+            ])
             ->assertStatus(409);
 
         $this->assertDatabaseCount('attendances', 1);

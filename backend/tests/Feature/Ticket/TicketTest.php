@@ -5,12 +5,15 @@ namespace Tests\Feature\Ticket;
 use App\Enums\EventStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
+use App\Models\CheckInOfficerApplication;
 use App\Models\Event;
+use App\Models\OrganizationCheckInOfficer;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
 use App\Services\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
 
 class TicketTest extends TestCase
@@ -32,10 +35,32 @@ class TicketTest extends TestCase
         return $user;
     }
 
+    private function verifyOfficer(User $officer, Event $event): void
+    {
+        $admin = User::factory()->create();
+        $application = CheckInOfficerApplication::create([
+            'organization_id' => $event->organization_id,
+            'user_id' => $officer->id,
+            'status' => 'APPROVED',
+            'reviewed_by' => $admin->id,
+            'reviewed_at' => now(),
+        ]);
+        OrganizationCheckInOfficer::create([
+            'organization_id' => $event->organization_id,
+            'user_id' => $officer->id,
+            'application_id' => $application->id,
+            'approved_by' => $admin->id,
+            'approved_at' => now(),
+        ]);
+        $event->officers()->attach($officer->id);
+    }
+
     private function freeEvent(array $overrides = []): Event
     {
         return Event::factory()->create(array_merge([
             'status' => EventStatus::PUBLISHED,
+            'event_start' => now()->subHour(),
+            'event_end' => now()->addHours(2),
             'ticket_price' => 0,
             'capacity' => 10,
             'reserved_count' => 0,
@@ -123,7 +148,7 @@ class TicketTest extends TestCase
         $student = $this->userWithRole(UserRole::STUDENT);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
         [$event, , $token] = $this->issueFreeTicket($student);
-        $event->officers()->attach($officer->id);
+        $this->verifyOfficer($officer, $event);
 
         $this->actingAs($officer)
             ->postJson('/api/v1/tickets/validate', [
@@ -139,6 +164,8 @@ class TicketTest extends TestCase
     public function test_validation_rejects_unknown_token(): void
     {
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+        $event = $this->freeEvent();
+        $this->verifyOfficer($officer, $event);
 
         $this->actingAs($officer)
             ->postJson('/api/v1/tickets/validate', ['token' => 'tidak-ada'])
@@ -149,7 +176,8 @@ class TicketTest extends TestCase
     {
         $student = $this->userWithRole(UserRole::STUDENT);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
-        [, , $token] = $this->issueFreeTicket($student);
+        [$event, , $token] = $this->issueFreeTicket($student);
+        $this->verifyOfficer($officer, $event);
         $otherEvent = $this->freeEvent();
 
         $this->actingAs($officer)
@@ -165,7 +193,8 @@ class TicketTest extends TestCase
     {
         $student = $this->userWithRole(UserRole::STUDENT);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
-        [, $registration, $token] = $this->issueFreeTicket($student);
+        [$event, $registration, $token] = $this->issueFreeTicket($student);
+        $this->verifyOfficer($officer, $event);
 
         Ticket::find($registration['ticket']['id'])->update(['status' => TicketStatus::USED]);
 
@@ -195,7 +224,7 @@ class TicketTest extends TestCase
         $student = $this->userWithRole(UserRole::STUDENT);
         [, $registration, $token] = $this->issueFreeTicket($student);
 
-        \Illuminate\Support\Facades\Auth::forgetGuards();
+        Auth::forgetGuards();
 
         $this->getJson('/api/v1/tickets')->assertUnauthorized();
         $this->getJson("/api/v1/tickets/{$registration['ticket']['id']}")->assertUnauthorized();
