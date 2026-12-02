@@ -2,6 +2,9 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import AppAlert from '@/components/ui/AppAlert.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import PasswordInput from '@/components/ui/PasswordInput.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -51,63 +54,80 @@ async function submit() {
 </script>
 
 <template>
-  <section class="auth-card">
-    <h1>Daftar Akun Mahasiswa</h1>
-    <p class="muted">Buat akun untuk mendaftar event dan memperoleh tiket digital.</p>
+  <section class="auth-page" aria-labelledby="register-title">
+    <div class="auth-card">
+      <header class="auth-head">
+        <p class="eyebrow">Akun kampus</p>
+        <h1 id="register-title" class="auth-head__title">Buat akun mahasiswa</h1>
+        <p class="auth-head__lead">
+          Daftar dengan email aktif untuk menerima kode verifikasi dan menyimpan tiket digital.
+        </p>
+      </header>
 
-    <form class="auth-form" @submit.prevent="submit">
-      <label for="name">Nama Lengkap</label>
-      <input
-        id="name"
-        v-model.trim="name"
-        type="text"
-        name="name"
-        autocomplete="name"
-        required
-      />
+      <form class="auth-form" @submit.prevent="submit">
+        <div class="field">
+          <label for="name">Nama lengkap</label>
+          <input
+            id="name"
+            v-model.trim="name"
+            type="text"
+            name="name"
+            autocomplete="name"
+            required
+          />
+        </div>
 
-      <label for="email">Email</label>
-      <input
-        id="email"
-        v-model.trim="email"
-        type="email"
-        name="email"
-        autocomplete="email"
-        required
-      />
+        <div class="field">
+          <label for="email">Email</label>
+          <input
+            id="email"
+            v-model.trim="email"
+            type="email"
+            name="email"
+            autocomplete="email"
+            placeholder="nama@kampus.ac.id"
+            required
+          />
+        </div>
 
-      <label for="password">Password</label>
-      <input
-        id="password"
-        v-model="password"
-        type="password"
-        name="password"
-        autocomplete="new-password"
-        minlength="8"
-        required
-      />
+        <div class="field">
+          <label for="password">Password</label>
+          <PasswordInput
+            id="password"
+            v-model="password"
+            name="password"
+            autocomplete="new-password"
+            minlength="8"
+            required
+          />
+        </div>
 
-      <label for="password-confirmation">Konfirmasi Password</label>
-      <input
-        id="password-confirmation"
-        v-model="passwordConfirmation"
-        type="password"
-        name="password_confirmation"
-        autocomplete="new-password"
-        minlength="8"
-        required
-      />
+        <div class="field">
+          <label for="password-confirmation">Konfirmasi password</label>
+          <PasswordInput
+            id="password-confirmation"
+            v-model="passwordConfirmation"
+            name="password_confirmation"
+            autocomplete="new-password"
+            minlength="8"
+            required
+            control-label="konfirmasi password"
+          />
+        </div>
 
-      <p v-if="error" class="form-error">{{ error }}</p>
+        <AppAlert v-if="error" variant="error" title="Akun belum dapat dibuat">
+          {{ error }}
+        </AppAlert>
 
-      <button type="submit" :disabled="submitting">
-        {{ submitting ? 'Memproses...' : 'Daftar' }}
-      </button>
-    </form>
+        <AppButton type="submit" block :loading="submitting" :disabled="submitting">
+          {{ submitting ? 'Memproses…' : 'Daftar akun' }}
+        </AppButton>
+      </form>
 
-    <p class="muted">
-      Sudah punya akun?
-      <RouterLink to="/login">Masuk di sini</RouterLink>
-    </p>
+      <p class="auth-foot">
+        Sudah punya akun?
+        <RouterLink to="/login">Masuk</RouterLink>
+      </p>
+    </div>
   </section>
 </template>

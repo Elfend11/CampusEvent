@@ -20,6 +20,8 @@ const year = new Date().getFullYear()
 
 const isAdmin = computed(() => auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']))
 const isOfficer = computed(() => auth.hasAnyRole(['CHECK_IN_OFFICER', 'SUPER_ADMIN']))
+const isStudent = computed(() => auth.hasRole('STUDENT'))
+const isEventsRoute = computed(() => ['events', 'event-detail'].includes(route.name))
 
 const initials = computed(() => {
   const name = auth.user?.name?.trim()
@@ -126,7 +128,7 @@ onBeforeUnmount(() => {
 
     <header class="site-header" :class="{ 'is-scrolled': scrolled }">
       <div class="site-header__inner">
-        <RouterLink to="/" class="brand" aria-label="CampusEvent — beranda">
+        <RouterLink to="/" class="brand" aria-label="CampusEvent beranda">
           <span class="brand__mark" aria-hidden="true">
             <svg viewBox="0 0 32 32" width="30" height="30">
               <rect width="32" height="32" rx="9" fill="currentColor" />
@@ -140,8 +142,15 @@ onBeforeUnmount(() => {
 
         <nav class="primary-nav" aria-label="Navigasi utama">
           <RouterLink to="/" class="nav-link">Beranda</RouterLink>
-          <RouterLink :to="{ name: 'events' }" class="nav-link">Jelajahi event</RouterLink>
-          <RouterLink v-if="auth.isAuthenticated" :to="{ name: 'tickets' }" class="nav-link">
+          <RouterLink
+            :to="{ name: 'events' }"
+            class="nav-link"
+            :class="{ 'nav-link--active': isEventsRoute }"
+            :aria-current="isEventsRoute ? 'page' : undefined"
+          >
+            Jelajahi event
+          </RouterLink>
+          <RouterLink v-if="isStudent" :to="{ name: 'tickets' }" class="nav-link">
             Tiket saya
           </RouterLink>
           <RouterLink v-if="auth.isAuthenticated" :to="{ name: 'dashboard' }" class="nav-link">
@@ -174,9 +183,7 @@ onBeforeUnmount(() => {
                     <span>{{ auth.user?.email }}</span>
                   </div>
 
-                  <RouterLink :to="{ name: 'dashboard' }" class="account-menu__item">Dashboard</RouterLink>
-                  <RouterLink :to="{ name: 'registrations' }" class="account-menu__item">Registrasi saya</RouterLink>
-                  <RouterLink :to="{ name: 'tickets' }" class="account-menu__item">Tiket saya</RouterLink>
+                  <RouterLink v-if="isStudent" :to="{ name: 'registrations' }" class="account-menu__item">Registrasi saya</RouterLink>
 
                   <template v-if="isAdmin || isOfficer">
                     <p class="account-menu__label">Pengelola</p>
@@ -224,7 +231,7 @@ onBeforeUnmount(() => {
     <footer class="site-footer">
       <div class="site-footer__inner">
         <div class="site-footer__brand">
-          <RouterLink to="/" class="brand brand--footer" aria-label="CampusEvent — beranda">
+          <RouterLink to="/" class="brand brand--footer" aria-label="CampusEvent beranda">
             <span class="brand__mark" aria-hidden="true">
               <svg viewBox="0 0 32 32" width="26" height="26">
                 <rect width="32" height="32" rx="9" fill="currentColor" />
@@ -251,8 +258,8 @@ onBeforeUnmount(() => {
           <p class="site-footer__heading">Akun</p>
           <template v-if="auth.isAuthenticated">
             <RouterLink :to="{ name: 'dashboard' }">Dashboard</RouterLink>
-            <RouterLink :to="{ name: 'registrations' }">Registrasi saya</RouterLink>
-            <RouterLink :to="{ name: 'tickets' }">Tiket saya</RouterLink>
+            <RouterLink v-if="isStudent" :to="{ name: 'registrations' }">Registrasi saya</RouterLink>
+            <RouterLink v-if="isStudent" :to="{ name: 'tickets' }">Tiket saya</RouterLink>
           </template>
           <template v-else>
             <RouterLink :to="{ name: 'login' }">Masuk</RouterLink>
@@ -316,11 +323,18 @@ onBeforeUnmount(() => {
 
           <nav class="drawer__nav" aria-label="Navigasi mobile">
             <RouterLink to="/" class="drawer__link" @click="closeMobile()">Beranda</RouterLink>
-            <RouterLink :to="{ name: 'events' }" class="drawer__link" @click="closeMobile()">Jelajahi event</RouterLink>
+            <RouterLink
+              :to="{ name: 'events' }"
+              class="drawer__link"
+              :class="{ 'drawer__link--active': isEventsRoute }"
+              @click="closeMobile()"
+            >
+              Jelajahi event
+            </RouterLink>
             <RouterLink :to="{ name: 'status' }" class="drawer__link" @click="closeMobile()">Status layanan</RouterLink>
             <template v-if="auth.isAuthenticated">
-              <RouterLink :to="{ name: 'tickets' }" class="drawer__link" @click="closeMobile()">Tiket saya</RouterLink>
-              <RouterLink :to="{ name: 'registrations' }" class="drawer__link" @click="closeMobile()">Registrasi saya</RouterLink>
+              <RouterLink v-if="isStudent" :to="{ name: 'tickets' }" class="drawer__link" @click="closeMobile()">Tiket saya</RouterLink>
+              <RouterLink v-if="isStudent" :to="{ name: 'registrations' }" class="drawer__link" @click="closeMobile()">Registrasi saya</RouterLink>
               <RouterLink :to="{ name: 'dashboard' }" class="drawer__link" @click="closeMobile()">Dashboard</RouterLink>
             </template>
           </nav>
@@ -426,7 +440,7 @@ onBeforeUnmount(() => {
 .nav-link {
   position: relative;
   display: inline-flex;
-  min-height: 42px;
+  min-height: 44px;
   align-items: center;
   padding: 0 0.85rem;
   border-radius: var(--radius-full);
@@ -441,7 +455,8 @@ onBeforeUnmount(() => {
   color: var(--brand);
 }
 
-.nav-link.router-link-active {
+.nav-link.router-link-active,
+.nav-link.nav-link--active {
   background: var(--brand-50);
   color: var(--brand-700);
 }
@@ -559,7 +574,7 @@ onBeforeUnmount(() => {
 
 .account-menu__item {
   display: flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   padding: 0.45rem 0.7rem;
   border-radius: var(--radius-sm);
@@ -586,7 +601,7 @@ onBeforeUnmount(() => {
 
 .account-menu__logout {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   margin-top: 0.3rem;
   padding: 0.45rem 0.7rem;
   border: 0;
@@ -785,7 +800,8 @@ onBeforeUnmount(() => {
 }
 
 .drawer__link:hover,
-.drawer__link.router-link-active {
+.drawer__link.router-link-active,
+.drawer__link.drawer__link--active {
   background: var(--brand-50);
   color: var(--brand-700);
 }

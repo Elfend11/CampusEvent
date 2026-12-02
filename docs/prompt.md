@@ -1829,4 +1829,110 @@ Stop after the demo events are populated and verified.
 
 Do not proceed with other UI changes.
 
-# 26 -
+# 26 - Tugas: lakukan audit sinkronisasi menyeluruh dan lanjutkan penyempurnaan frontend/UI/UX CampusEvent. Jangan hanya membuat laporan atau rekomendasi, tetapi audit, perbaiki dokumentasi yang tidak sinkron, dan implementasikan perbaikan frontend langsung pada project.
+
+Project: D:\laragon\www\campusevent | Branch: docs/architecture-amendment
+
+Sebelum bekerja, baca seluruh dokumentasi project yang relevan (REQUIREMENTS.md, ARCHITECTURE.md, RULES.md, TASKS.md, dokumentasi docs/, serta file instruksi agent). Periksa tugas asli, kesepakatan dengan dosen, referensi desain/screenshot yang tersedia, dan perubahan implementasi terbaru. Jangan menganggap ringkasan atau laporan AI sebelumnya sebagai bukti; verifikasi langsung melalui file dan kode.
+
+Gunakan antislop.md dari https://github.com/miqdadbadjuber/anti-slop/blob/main/antislop.md. Jika belum ada, ambil file raw resminya ke root project, baca seluruh isinya dan terapkan selama pengerjaan. Gunakan mode DURING (aturan diterapkan saat proses desain dan coding). Terapkan prinsip anti-AI-slop secara nyata, bukan sekadar checklist.
+
+Prioritas: sinkronisasi tugas dosen, kesepakatan, dokumentasi, implementasi dan referensi visual; pertahankan arah desain yang telah disepakati (teal #0F766E, dark #115E59, background #F8FAFC, surface #FFFFFF, text #0F172A, muted #64748B, border #E2E8F0, accent #14B8A6), tetapi jangan terpaku pada warna saja. UI harus terasa dirancang manusia, berkarakter, natural, memiliki komposisi, hierarki visual, variasi layout, typography, spacing, interaksi dan detail yang purposeful. Hindari template dashboard AI, card berlebihan, gradient tanpa tujuan, ikon dekoratif berlebihan, heading generik, layout seragam, fake statistics, copy generik dan komponen yang hanya cantik di screenshot. Gunakan screenshot/referensi desain yang telah diberikan sebagai acuan, bukan template untuk disalin mentah. Jangan menghilangkan identitas desain yang sudah disukai.
+
+Audit dan sinkronkan seluruh area: homepage, event discovery/search/filter/sort/pagination, event detail, registration dan payment flow, student account/profile, admin layout/dashboard, admin event management, registration/payment management, check-in/QR, navigation, responsive layout, loading/error/empty states, accessibility, serta konsistensi komponen. Periksa juga ketidaksesuaian kategori event demo dengan filter frontend dan perbaiki secara konsisten tanpa merusak data.
+
+Lakukan secara berurutan: audit kondisi aktual dan dokumentasi; identifikasi konflik, fitur belum selesai, UI yang belum sinkron dan bug; perbaiki dokumentasi yang memang perlu; lanjutkan implementasi frontend dari bagian yang sudah selesai tanpa mengulang pekerjaan yang benar; tuntaskan setiap bagian secara bertahap hingga seluruh area frontend relevan konsisten. Jangan hanya berhenti di homepage. Jangan mengubah scope tugas dosen atau menambahkan fitur tidak relevan.
+
+Batasan: jangan mengubah business logic backend, API contract, database schema, sistem autentikasi, OTP, reservation expiry, counter, transaksi InnoDB, SELECT FOR UPDATE, idempotency, QR token atau payment flow tanpa kebutuhan yang terbukti, alasan jelas dan persetujuan. Jangan menghapus data, menjalankan migrate:fresh, reset, restore, force push, commit atau push. Pertahankan seluruh perubahan yang sudah ada. Jangan mengganti teknologi atau melakukan refactor besar yang tidak diperlukan.
+
+Verifikasi implementasi melalui build, test yang relevan, pemeriksaan route dan interaksi, serta responsive testing minimal 360, 390, 768, 1366 dan 1440 px. Periksa overflow, navigasi, form, filter, modal, state, error, accessibility dan konsistensi visual. Jangan mengklaim pengujian berhasil jika belum dijalankan.
+
+Kerjakan langsung dan mandiri tanpa meminta konfirmasi untuk setiap perbaikan yang masih dalam scope. Jika ditemukan konflik antara tugas dosen, kesepakatan, dokumentasi dan kode, utamakan tugas serta kesepakatan yang dapat dibuktikan; catat konflik dan jangan membuat keputusan yang mengubah business logic secara sepihak.
+
+Di akhir, buat laporan ringkas berisi: status sinkronisasi; konflik yang ditemukan dan penyelesaiannya; file yang diubah; area UI/UX yang selesai diperbaiki; area yang belum selesai beserta alasannya; hasil build/test/responsive; dan status dokumentasi. Lanjutkan implementasi sampai pekerjaan dalam scope benar-benar selesai, bukan sekadar memberikan audit.
+
+Jangan commit atau push. Semua perubahan tetap di working tree agar saya yang memeriksa dan mengirimnya.
+
+# 27 - Lanjutkan pekerjaan sinkronisasi dan penyempurnaan UI/UX CampusEvent yang sebelumnya dimulai oleh AI agent lain (OpenCode), tetapi terhenti karena limit. Jangan mulai dari awal dan jangan mengulang pekerjaan yang sudah selesai.
+
+Project: D:\laragon\www\campusevent
+Branch: docs/architecture-amendment
+
+Langkah:
+
+Periksa working tree, seluruh perubahan modified/untracked, dokumentasi dan kode terkini. Identifikasi pekerjaan yang sudah dilakukan OpenCode dan bagian yang belum selesai. Jangan mengasumsikan laporannya benar; verifikasi melalui file.
+
+Baca REQUIREMENTS.md, ARCHITECTURE.md, RULES.md, TASKS.md, dokumentasi relevan, instruksi agent, referensi desain dan antislop.md jika tersedia. Jika antislop.md belum tersedia, ambil dari repository anti-slop yang sebelumnya ditentukan dan terapkan.
+
+Sinkronkan tugas dosen, kesepakatan, dokumentasi, implementasi dan referensi UI. Catat konflik, jangan mengarang keputusan.
+
+Teruskan pekerjaan UI/UX dari titik terakhir. Prioritaskan penyelesaian seluruh frontend dalam scope, bukan mengulang homepage atau komponen yang sudah selesai. Terapkan anti-AI-slop secara nyata dan pertahankan referensi visual serta identitas teal CampusEvent.
+
+Jangan mengubah backend business logic, database, API contract, auth, OTP, payment, reservation, counter, transaksi, idempotency atau QR tanpa alasan yang benar-benar diperlukan. Jangan menghapus data, reset, restore, commit atau push.
+
+Verifikasi build, test relevan, interaksi, responsivitas 360/390/768/1366/1440px dan hasil aktual. Jangan mengklaim pengujian yang belum dilakukan.
+
+Bekerja langsung, mandiri dan hemat token. Jangan mengulang audit panjang yang sudah dilakukan. Fokus menemukan checkpoint terakhir, melanjutkan dan menyelesaikan pekerjaan yang tersisa. Pada akhir pekerjaan, berikan laporan singkat: yang sudah dikerjakan, file yang diubah, sisa pekerjaan, konflik sinkronisasi dan hasil verifikasi. Pertahankan semua perubahan yang ada.
+
+# 28 - Lakukan audit checkpoint terakhir CampusEvent UI/UX berdasarkan kondisi project saat ini. Saya ingin mengetahui pekerjaan AI VS Code kemarin sudah sampai mana, apakah UI/UX benar-benar selesai, dan menyiapkan pekerjaan lanjutan untuk OpenCode.
+
+Project: D:\laragon\www\campusevent | Branch: docs/architecture-amendment
+
+Pertama, periksa git status, diff, file modified/untracked, dokumentasi, referensi desain, antislop.md, serta implementasi frontend terkini. Jangan mengandalkan laporan chat sebelumnya. Petakan fase UI/UX yang sudah selesai, sebagian selesai, belum dikerjakan, dan perlu revisi. Jangan mengulang pekerjaan yang sudah baik.
+
+Periksa dan revisi masalah berikut:
+
+Login/register: tambahkan ikon mata pada input password untuk show/hide password, tetap accessible dan tidak mengubah autentikasi.
+
+Beranda: gunakan homepage publik yang konsisten untuk mahasiswa dan admin, termasuk eksplorasi event. Jangan membuat homepage duplikat tanpa alasan.
+
+Dashboard: bedakan dashboard berdasarkan role. Admin fokus pada ringkasan platform dan operasional; mahasiswa fokus pada tiket, registrasi dan aktivitas pribadi.
+
+Navigasi: evaluasi perbedaan Beranda dan Dashboard. Pastikan label, route, active state dan tujuan halaman jelas; hilangkan duplikasi yang membingungkan.
+
+Admin: audit apakah akun admin dapat memesan tiket. Jangan menambahkan hak booking SUPER_ADMIN secara otomatis. Ikuti requirement dan role existing; bila admin ingin menjadi peserta, gunakan mekanisme role/akun peserta yang sudah didukung.
+
+Check-in: tampilkan dan izinkan hanya untuk role yang berwenang. Pastikan menu dan route sesuai permission backend.
+
+Audit screenshot yang diberikan: halaman validasi tiket dan dashboard admin. Periksa konsistensi header, menu role, konten dashboard, statistik dan responsivitas. Jangan mengarang statistik atau mengubah business logic.
+
+Pertahankan desain referensi yang sudah diberikan, identitas teal CampusEvent dan aturan anti-AI-slop. Hindari redesign generik atau perubahan besar yang tidak diperlukan.
+
+Jangan mengubah backend business logic, API contract, database, auth, payment, reservation, counter, transaksi, QR atau permission tanpa kebutuhan yang terbukti. Jangan menghapus data, reset, restore, commit atau push. Pertahankan semua perubahan.
+
+Setelah audit, lakukan perbaikan frontend yang jelas dan aman dari poin di atas. Jalankan build dan test relevan, lalu laporkan hasil aktual.
+
+Buat checkpoint Markdown singkat di docs/ui-ux-checkpoint.md yang berisi:
+
+Fase UI/UX: selesai / sebagian / belum / perlu revisi.
+
+Pekerjaan yang sudah dilakukan AI VS Code dan bukti file terkait.
+
+Perbaikan yang dilakukan pada sesi ini.
+
+Sisa pekerjaan yang perlu dilanjutkan OpenCode, urut prioritas.
+
+File penting dan instruksi agar OpenCode melanjutkan dari checkpoint tanpa mengulang.
+
+Build/test yang benar-benar dijalankan dan hasilnya.
+
+Jangan melakukan redesign seluruh aplikasi dalam sesi audit ini. Fokus audit, perbaikan poin di atas, dan checkpoint yang akurat.
+
+# 29 - Lanjutkan penyempurnaan UI/UX CampusEvent berdasarkan checkpoint terbaru dari VS Code.
+
+Project: D:\laragon\www\campusevent
+Branch: docs/architecture-amendment
+
+Baca docs/ui-ux-checkpoint.md terlebih dahulu, lalu verifikasi kondisi aktual git status, diff, dan file yang berubah. Jangan mengulang audit atau implementasi yang sudah selesai.
+
+Lanjutkan dari sisa pekerjaan checkpoint, fokus pada final visual review dan penyelesaian UI/UX seluruh area frontend. Cocokkan dengan referensi desain asli yang tersedia, antislop.md, tugas dosen, kesepakatan, dan dokumentasi. Pastikan desain tetap natural, berkarakter, tidak generik seperti template AI.
+
+Periksa homepage publik, dashboard admin/mahasiswa, event discovery, detail event, registrasi, akun mahasiswa, admin operations, check-in, navigasi dan responsive. Perbaiki hanya masalah yang terbukti; jangan redesign bagian yang sudah baik.
+
+Periksa juga keputusan role booking: SUPER_ADMIN tanpa role STUDENT tidak boleh otomatis mendaftar. Pastikan aturan ini benar-benar sesuai requirement dan dokumentasi, bukan asumsi. Jangan mengubah permission atau backend business logic lebih jauh tanpa dasar.
+
+Pertahankan semua perubahan VS Code yang belum di-commit. Jangan reset, restore, menghapus file, commit atau push. Jangan mengklaim UI/UX selesai sebelum seluruh area dalam scope diperiksa dan hasil verifikasi dicatat.
+
+Update docs/ui-ux-checkpoint.md setelah pekerjaan, berisi status final tiap fase, perubahan baru, sisa pekerjaan, dan hasil test yang benar-benar dijalankan. Hemat token, fokus pada pekerjaan tersisa, dan berhenti setelah menghasilkan checkpoint yang akurat.
+
+# 30 -

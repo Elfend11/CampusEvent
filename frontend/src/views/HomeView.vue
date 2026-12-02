@@ -264,7 +264,7 @@ function handleSearch({ search, category }) {
 
 .section-head__link {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   gap: 0.35rem;
   color: var(--brand-700);
@@ -341,7 +341,7 @@ function handleSearch({ search, category }) {
 
 .free__link {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
   gap: 0.35rem;
   margin-top: 1.2rem;

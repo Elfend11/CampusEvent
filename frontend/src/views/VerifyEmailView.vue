@@ -2,6 +2,8 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import AppAlert from '@/components/ui/AppAlert.vue'
+import AppButton from '@/components/ui/AppButton.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -12,6 +14,7 @@ const email = ref(typeof route.query.email === 'string' ? route.query.email : ''
 const code = ref('')
 const error = ref(null)
 const notice = ref(null)
+const noticeTone = ref('success')
 const submitting = ref(false)
 const resending = ref(false)
 const cooldown = ref(0)
@@ -44,6 +47,7 @@ onMounted(() => {
   }
 
   if (route.query.sent === '0') {
+    noticeTone.value = 'error'
     notice.value =
       'Akun dibuat, tetapi email verifikasi belum terkirim. Gunakan kirim ulang kode di bawah.'
   }
@@ -82,9 +86,11 @@ async function resend() {
   try {
     const result = await auth.resendOtp({ email: email.value })
 
+    noticeTone.value = 'success'
     notice.value = result.message ?? 'Kode verifikasi baru telah dikirim.'
     startCooldown(result.retry_after ?? 60)
   } catch (err) {
+    noticeTone.value = 'error'
     if (err.response?.status === 429) {
       const retryAfter = Number(err.response.data?.retry_after ?? 60)
 
@@ -102,51 +108,67 @@ async function resend() {
 </script>
 
 <template>
-  <section class="auth-card">
-    <h1>Verifikasi Email</h1>
-    <p class="muted">
-      Masukkan kode enam digit yang dikirim ke
-      <strong>{{ email }}</strong>.
-    </p>
+  <section class="auth-page" aria-labelledby="verify-title">
+    <div class="auth-card">
+      <header class="auth-head">
+        <p class="eyebrow">Verifikasi akun</p>
+        <h1 id="verify-title" class="auth-head__title">Periksa emailmu</h1>
+        <p class="auth-head__lead">
+          Masukkan kode enam digit yang dikirim ke
+          <strong class="verify-email">{{ email }}</strong>.
+        </p>
+      </header>
 
-    <p v-if="notice" class="form-success">{{ notice }}</p>
-    <p v-if="error" class="form-error">{{ error }}</p>
+      <AppAlert v-if="notice" :variant="noticeTone" :title="noticeTone === 'error' ? 'Email belum terkirim' : 'Informasi verifikasi'">
+        {{ notice }}
+      </AppAlert>
+      <AppAlert v-if="error" variant="error" title="Verifikasi belum berhasil">
+        {{ error }}
+      </AppAlert>
 
-    <form class="auth-form" @submit.prevent="submit">
-      <label for="otp-code">Kode Verifikasi</label>
-      <input
-        id="otp-code"
-        v-model.trim="code"
-        type="text"
-        name="code"
-        inputmode="numeric"
-        pattern="[0-9]{6}"
-        maxlength="6"
-        autocomplete="one-time-code"
-        placeholder="000000"
-        required
-      />
+      <form class="auth-form" @submit.prevent="submit">
+        <div class="field">
+          <label for="otp-code">Kode verifikasi</label>
+          <input
+            id="otp-code"
+            v-model.trim="code"
+            type="text"
+            name="code"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            autocomplete="one-time-code"
+            placeholder="000000"
+            required
+          />
+        </div>
 
-      <button type="submit" :disabled="submitting || code.length !== 6">
-        {{ submitting ? 'Memverifikasi...' : 'Verifikasi Email' }}
-      </button>
-    </form>
+        <AppButton
+          type="submit"
+          block
+          :loading="submitting"
+          :disabled="submitting || code.length !== 6"
+        >
+          {{ submitting ? 'Memverifikasi…' : 'Verifikasi email' }}
+        </AppButton>
+      </form>
 
-    <p class="muted">
-      Belum menerima kode?
-      <button
-        type="button"
-        class="link-button"
-        :disabled="resending || cooldown > 0"
-        @click="resend"
-      >
-        {{ cooldown > 0 ? `Kirim ulang dalam ${cooldown} detik` : 'Kirim ulang kode' }}
-      </button>
-    </p>
+      <div class="verify-resend">
+        <span>Belum menerima kode?</span>
+        <button
+          type="button"
+          class="link-button"
+          :disabled="resending || cooldown > 0"
+          @click="resend"
+        >
+          {{ cooldown > 0 ? `Kirim ulang dalam ${cooldown} detik` : 'Kirim ulang kode' }}
+        </button>
+      </div>
 
-    <p class="muted">
-      Sudah terverifikasi?
-      <RouterLink to="/login">Masuk di sini</RouterLink>
-    </p>
+      <p class="auth-foot">
+        Sudah terverifikasi?
+        <RouterLink to="/login">Masuk</RouterLink>
+      </p>
+    </div>
   </section>
 </template>
