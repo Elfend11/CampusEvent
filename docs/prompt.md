@@ -1935,4 +1935,93 @@ Pertahankan semua perubahan VS Code yang belum di-commit. Jangan reset, restore,
 
 Update docs/ui-ux-checkpoint.md setelah pekerjaan, berisi status final tiap fase, perubahan baru, sisa pekerjaan, dan hasil test yang benar-benar dijalankan. Hemat token, fokus pada pekerjaan tersisa, dan berhenti setelah menghasilkan checkpoint yang akurat.
 
-# 30 -
+# 30 - Tambahan acuan wajib: materi dosen tentang AI-assisted development / AI engineering yang saya lampirkan.
+
+Dalam final audit CampusEvent, evaluasi project berdasarkan prinsip materi tersebut:
+
+Requirement harus menjelaskan intent dan menjadi dasar task, arsitektur, serta rules.
+
+Developer harus memahami kode dan konteks arsitektur agar mampu melakukan maintenance, review, dan menjelaskan keputusan teknis.
+
+Periksa modularitas fitur, struktur folder, konsistensi coding rules, dan dokumentasi Markdown yang dinamis.
+
+Pastikan AI digunakan sebagai alat bantu engineering, bukan pengganti pemahaman, judgment, review, dan tanggung jawab developer.
+
+Evaluasi testing, keamanan, privasi, technical debt, dependency, lisensi open source, dan kesiapan deployment.
+
+Identifikasi trade-off waktu, kualitas, dan biaya serta risiko ketergantungan AI.
+
+Periksa apakah dokumentasi project cukup untuk membantu developer memahami dan melanjutkan pekerjaan.
+
+Siapkan ringkasan portofolio CampusEvent yang mencatat tujuan, arsitektur, proses pengembangan, keputusan teknis, pengujian, keamanan, dan evaluasi.
+
+Jangan membuat fitur atau dokumen hanya agar terlihat sesuai materi. Evaluasi bukti aktual dalam project, tandai gap, dan rekomendasikan perbaikan yang proporsional. Bedakan requirement aplikasi dari prinsip proses pengembangan dosen.
+
+# 31 - Lanjutkan pekerjaan CampusEvent berdasarkan hasil final audit terakhir dan file docs/PORTFOLIO.md.
+
+Tujuan sesi ini adalah menindaklanjuti temuan audit yang nyata, bukan mengulang audit atau menambah fitur baru.
+
+Prioritaskan:
+
+Dependency security
+Periksa 5 advisory Composer yang ditemukan pada dependency Symfony. Baca detail advisory, tentukan versi perbaikan yang kompatibel dengan Laravel dan dependency lain, lalu lakukan pembaruan secara terukur. Jangan melakukan upgrade major atau mengubah dependency secara sembarangan. Jalankan composer audit dan seluruh backend test setelah perubahan.
+
+Konsistensi runtime
+Selaraskan persyaratan PHP pada dokumentasi dan composer.json. Pastikan versi yang ditetapkan benar-benar sesuai dengan versi Laravel, dependency, dan lingkungan proyek. Jangan mengklaim kompatibilitas versi yang belum diuji.
+
+Dokumentasi setup
+Perbaiki README backend dan frontend yang masih berupa template. Isi dengan langkah setup lokal yang benar-benar sesuai repository: instalasi dependency, konfigurasi environment, database, migrasi, seeding, menjalankan backend/frontend, serta testing. Jangan mencantumkan secret atau kredensial asli.
+
+CI dan kesiapan deployment
+Evaluasi kebutuhan CI sederhana untuk menjalankan backend test dan frontend build. Jika dibuat, gunakan workflow yang sesuai dengan struktur repository dan versi runtime yang didukung. Dokumentasikan kebutuhan deployment, HTTPS, cookie/Sanctum, environment secret, migrasi, backup/restore, dan monitoring secara realistis. Jangan mengklaim deployment sudah berhasil jika belum pernah dilakukan.
+
+Konsistensi dokumentasi
+Periksa kesesuaian docs/TASKS.md, docs/ui-ux-checkpoint.md, docs/PORTFOLIO.md, README, dan dokumentasi arsitektur. Perbarui hanya bagian yang terbukti tidak sinkron. Bedakan status selesai, belum diuji, dan masih menjadi rekomendasi.
+
+Batasan wajib:
+
+Jangan menambah fitur baru atau mengubah requirement bisnis.
+
+Jangan mengubah alur reservasi, expiry 10 menit, counter, transaksi database, payment confirmation, QR, check-in, maupun role permission kecuali ditemukan bug nyata dan dijelaskan dengan bukti.
+
+Jangan menghapus, mereset, atau menimpa perubahan yang sudah ada.
+
+Jangan membuat dokumen kepatuhan kosong atau klaim yang tidak didukung bukti.
+
+Jangan commit atau push. Saya akan melakukannya sendiri.
+
+Setelah selesai, berikan ringkasan perubahan per file, alasan teknis, hasil composer audit, backend test, frontend build, risiko yang masih tersisa, serta langkah manual yang perlu saya lakukan. Jika suatu temuan tidak aman diperbaiki otomatis, jelaskan alasannya dan berikan rekomendasi.
+
+# 31 - Lakukan final pre-commit review terhadap seluruh perubahan tindak lanjut audit CampusEvent.
+
+Periksa git diff, file baru, workflow CI, composer.lock, README, docs/DEPLOYMENT.md, docs/PORTFOLIO.md, dan dokumentasi yang diperbarui.
+
+Pastikan:
+
+Tidak ada perubahan bisnis atau permission yang tidak disetujui.
+
+Tidak ada secret, password, token, atau data pribadi yang ikut tercommit.
+
+Tidak ada file generated, cache, vendor, node_modules, atau dist yang seharusnya diabaikan.
+
+Dependency update konsisten dengan composer.json dan composer.lock.
+
+Dokumentasi membedakan hasil yang sudah diuji, belum diuji, dan rekomendasi.
+
+CI tidak mengandung asumsi environment yang keliru.
+
+Tidak ada perubahan tidak sengaja atau whitespace error.
+
+Jangan mengubah file, jangan memperbaiki otomatis, jangan commit, dan jangan push. Berikan daftar temuan saja. Jika tidak ada temuan, nyatakan bahwa perubahan siap direview dan di-commit oleh pemilik repository.
+
+#32 - Tindak lanjuti hanya temuan pre-commit review berikut di CampusEvent:
+
+Bersihkan trailing whitespace dan blank line yang dilaporkan, termasuk file untracked.
+
+Pertahankan riwayat keputusan PHP secara kronologis. Jika baseline PHP 8.3 diamendemen menjadi 8.2+, tambahkan amendment baru dengan alasan dan status pengujian; jangan menulis ulang catatan historis.
+
+Perjelas kalimat versi patch Symfony di docs/PORTFOLIO.md agar sesuai dengan versi paket yang benar-benar terkunci.
+
+Tinjau password literal pada workflow CI. Jangan mengganti kredensial service CI dengan secret yang tidak tersedia atau membuat workflow gagal; pilih pendekatan aman dan valid untuk GitHub Actions.
+
+Jangan mengubah fitur, requirement, permission, alur reservasi/payment/QR/check-in, atau dependency lebih lanjut. Jangan commit/push. Setelah perubahan, jalankan git diff --check, composer validate, composer audit, backend test, frontend build, dan validasi YAML. Laporkan hasil aktual serta file yang berubah.

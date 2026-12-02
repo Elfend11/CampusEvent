@@ -5,10 +5,10 @@ Branch: `docs/architecture-amendment`
 
 ## Ringkasan
 
-- Audit dilanjutkan dari checkpoint sebelumnya pada branch yang sama. Semua perubahan worktree dipertahankan; tidak ada reset, restore, commit, atau push.
+- Audit dilanjutkan dari checkpoint sebelumnya pada branch yang sama. Perubahan UI/UX sesi sebelumnya kemudian di-commit oleh pemilik proyek sebagai `de07f6e` (`refine: finalize CampusEvent UI and UX`); tidak ada reset atau push yang dilakukan oleh agent.
 - Referensi visual berupa screenshot asli tidak tersedia di workspace. Pemeriksaan dilakukan pada aplikasi lokal (`http://localhost:5173`) untuk seluruh area yang diminta, bukan perbandingan pixel dengan screenshot acuan.
 - Arah desain dipertahankan: teal CampusEvent, hirarki dan kepadatan sesuai konteks, tanpa statistik rekaan atau redesign template. Perubahan hanya pada masalah yang terbukti saat verifikasi.
-- Commit terakhir yang terlihat tetap `abf85e5` (2026-11-30). Perubahan sesi ini belum di-commit sesuai instruksi.
+- Commit terakhir saat tindak lanjut engineering adalah `de07f6e` (2026-12-02). Tindak lanjut dependency/CI/deployment dicatat terpisah di `docs/PORTFOLIO.md` dan `docs/DEPLOYMENT.md`; tidak ada perubahan UI pada sesi tersebut.
 
 ## Status fase UI/UX
 

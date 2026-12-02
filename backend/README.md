@@ -1,59 +1,202 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# CampusEvent Backend
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Laravel 12 REST API for CampusEvent: authentication, organizations, events,
+registration/reservation, simulated payment, e-tickets, check-in, dashboards, and
+reports. The SPA frontend lives in [`../frontend`](../frontend).
 
-## About Laravel
+## Stack
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- PHP 8.2+ (verified on PHP 8.5.5; Laravel 12, Sanctum 4, PHPUnit 11, and
+  Symfony 7.4 all require PHP 8.2 or newer)
+- Laravel 12, Laravel Sanctum 4 (cookie-based SPA auth)
+- MySQL 8.x with InnoDB
+- Composer 2.x
+- PHPUnit 11
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Requirements
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP 8.2+ with `pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `ctype`,
+  `json`, `bcmath`, `curl`, and `fileinfo`
+- Composer 2.x
+- MySQL 8.x (InnoDB)
 
-## Learning Laravel
+Do not claim support for a PHP version that has not been run through
+`php artisan test` in this repository.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+## Local setup
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+```sh
+cd backend
+composer install
+```
 
-## Laravel Sponsors
+Create the environment file and application key:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```sh
+# Windows PowerShell
+Copy-Item .env.example .env
 
-### Premium Partners
+# macOS/Linux
+cp .env.example .env
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+php artisan key:generate
+```
 
-## Contributing
+Configure `backend/.env` for your machine. The important values are:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```dotenv
+APP_ENV=local
+APP_DEBUG=true
+APP_URL=http://localhost:8001
+FRONTEND_URL=http://localhost:5173
 
-## Code of Conduct
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=campusevent
+DB_USERNAME=root
+DB_PASSWORD=
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+SESSION_DRIVER=database
+SESSION_SECURE_COOKIE=false
+SESSION_SAME_SITE=lax
 
-## Security Vulnerabilities
+SANCTUM_STATEFUL_DOMAINS=localhost:5173,localhost:8000,localhost:8001,127.0.0.1:5173,127.0.0.1:8000,127.0.0.1:8001
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+`FRONTEND_URL` is used by CORS. The Vite dev server in
+[`../frontend/vite.config.js`](../frontend/vite.config.js) proxies `/api` and
+`/sanctum` to `http://localhost:8001`, so run the backend on port 8001 unless you
+change both places together.
 
-## License
+Create the databases:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```sql
+CREATE DATABASE campusevent CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE campusevent_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Run migrations and the seeder:
+
+```sh
+php artisan migrate
+php artisan db:seed
+```
+
+The seeder creates or updates exactly one `SUPER_ADMIN` account from these local
+environment values. It does not create demo students, organization admins, or
+check-in officers.
+
+```dotenv
+SEED_SUPER_ADMIN_NAME="Super Admin CampusEvent"
+SEED_SUPER_ADMIN_EMAIL=
+SEED_SUPER_ADMIN_PASSWORD=
+```
+
+Keep those values in `backend/.env` only. Never commit real credentials.
+
+Start the API:
+
+```sh
+php artisan serve --host=127.0.0.1 --port=8001
+```
+
+Health check:
+
+```sh
+curl http://127.0.0.1:8001/api/v1/health
+```
+
+## Email OTP
+
+Student self-registration sends a six-digit OTP. For local development you can
+use a log or array mailer, or Gmail SMTP with a Google App Password (never the
+normal account password):
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_SCHEME=smtp
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=your-account@gmail.com
+MAIL_PASSWORD=your-google-app-password
+MAIL_FROM_ADDRESS="your-account@gmail.com"
+MAIL_FROM_NAME="${APP_NAME}"
+
+EMAIL_OTP_EXPIRES_MINUTES=10
+EMAIL_OTP_RESEND_COOLDOWN_SECONDS=60
+EMAIL_OTP_MAX_ATTEMPTS=5
+```
+
+Run `php artisan config:clear` after changing mail values.
+
+## Tests
+
+The backend suite uses MySQL, not SQLite, because reservation, locking, and
+rollback behaviour must run against InnoDB. `phpunit.xml` fixes the test
+database name to `campusevent_test`; connection credentials come from the
+environment.
+
+```sh
+php artisan test
+```
+
+Dependency audit:
+
+```sh
+composer audit
+```
+
+Concurrency and hard-problem checks (real MySQL, concurrent OS processes):
+
+```sh
+php tests/Concurrency/run.php
+php tests/Concurrency/run_payment.php
+php tests/Concurrency/run_checkin.php
+php tests/Concurrency/run_expiry.php
+```
+
+See [`../docs/HARD_PROBLEM.md`](../docs/HARD_PROBLEM.md) for the diagnostic and
+recorded evidence. These are separate from the PHPUnit suite and are not run by
+the default CI job.
+
+## Scheduler and queue
+
+Reservations expire after ten minutes. `routes/console.php` schedules
+`registrations:expire` every minute, so a deployment needs a scheduler entry:
+
+```sh
+* * * * * cd /path/to/backend && php artisan schedule:run >> /dev/null 2>&1
+```
+
+`QUEUE_CONNECTION=database` by default, so run a queue worker if queued jobs are
+introduced:
+
+```sh
+php artisan queue:work --tries=1
+```
+
+See [`../docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md) for production details.
+
+## Project layout
+
+- `app/Http/Controllers`, `Requests`, `Middleware`, `Resources` — HTTP layer
+- `app/Models` — Eloquent models and relations
+- `app/Services` — registration, payment, ticket, check-in, and report logic
+- `app/Enums`, `app/Policies` — status and authorization rules
+- `routes/api.php`, `routes/console.php` — API and scheduled commands
+- `database/migrations`, `factories`, `seeders`
+- `tests/Feature`, `tests/Unit`, `tests/Concurrency`
+
+Business rules and the transaction model are documented in
+[`../docs/REQUIREMENTS.md`](../docs/REQUIREMENTS.md) and
+[`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md).
+
+## Security notes
+
+- `.env` is ignored by Git; commit only `.env.example` placeholders.
+- Production requires `APP_DEBUG=false`, HTTPS, secure cookies, restricted CORS,
+  and a least-privilege database user.
+- Run `composer audit` after dependency changes. Do not perform a major upgrade
+  only to silence an advisory; use the patched release in the current major line
+  and re-run the suite.

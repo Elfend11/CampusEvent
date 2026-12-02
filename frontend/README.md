@@ -1,5 +1,84 @@
-# Vue 3 + Vite
+# CampusEvent Frontend
 
-This template should help get you started developing with Vue 3 in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+Vue 3 single-page application for CampusEvent: public event discovery, student
+account, registration and simulated payment, e-ticket display, check-in, and
+role-aware dashboards/reports. The Laravel API lives in [`../backend`](../backend).
 
-Learn more about IDE Support for Vue in the [Vue Docs Scaling up Guide](https://vuejs.org/guide/scaling-up/tooling.html#ide-support).
+## Stack
+
+- Vue 3 (`<script setup>` SFCs)
+- Vite 8
+- Vue Router
+- Pinia
+- Axios (cookie-based Sanctum session)
+- `qrcode` for ticket rendering
+
+## Requirements
+
+- Node.js 24 (verified) and npm
+- Vite 8 requires a modern Node.js release; Node 20.19+ or 22.12+ are the
+  documented floor for Vite, but only Node 24 has been used in this repository.
+- The backend running on `http://localhost:8001` (see
+  [`../backend/README.md`](../backend/README.md))
+
+## Local setup
+
+```sh
+cd frontend
+npm install
+npm run dev
+```
+
+The dev server runs on `http://localhost:5173`. `vite.config.js` proxies `/api`
+and `/sanctum` to `http://localhost:8001`; keep that port in sync with
+`php artisan serve --port=8001` in the backend.
+
+Authentication uses Sanctum's cookie-based SPA flow. Axios is configured with
+`withCredentials` and `withXSRFToken` in `src/services/api.js`; the app does not
+store auth tokens in `localStorage`.
+
+## Production build
+
+```sh
+npm run build
+npm run preview   # local preview of dist/
+```
+
+The build output is `dist/`. Serve it from a static web server or CDN and point
+the same origin (or the configured API origin) at the Laravel backend. The API
+base path is `/api/v1`, so a reverse proxy should forward `/api` and `/sanctum`
+to Laravel. See [`../docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md).
+
+## Project structure
+
+- `src/views/` — pages grouped by domain (auth, events, registrations, payments,
+  tickets, check-in, organizations, reports)
+- `src/components/` — reusable UI and domain components
+- `src/layouts/` — public/student and management layouts
+- `src/router/` — routes and role guards
+- `src/stores/` — Pinia auth and app state
+- `src/services/` — Axios API client
+- `src/utils/` — formatting, categories, labels
+- `src/style.css` — design tokens and global styles
+
+## Testing and checks
+
+There is currently no frontend unit or end-to-end test runner in
+`package.json`. The automated check is the production build:
+
+```sh
+npm run build
+```
+
+API behaviour, authorization, reservation, payment, ticket, and check-in flows
+are covered by the backend PHPUnit suite. Do not claim automated UI coverage
+until a runner and tests are added.
+
+## Environment notes
+
+- No frontend secrets belong in this package. Vite exposes only `VITE_*`
+  variables to the browser, so never put credentials in them.
+- The API base URL is relative (`/api/v1`) and relies on the dev proxy or the
+  production reverse proxy.
+- Theme and visual rules are documented in [`../antislop.md`](../antislop.md) and
+  [`../docs/ui-ux-checkpoint.md`](../docs/ui-ux-checkpoint.md).

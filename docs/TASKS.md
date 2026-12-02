@@ -4,8 +4,8 @@
 **Project:** CampusEvent  
 **Project Name:** Integrated Campus Event & Ticketing Management System  
 **Document:** Development Roadmap & AI Execution Plan  
-**Version:** 1.2  
-**Status:** Approved (Amendment 2)  
+**Version:** 1.3<br>
+**Status:** Awaiting User Review (Amendment 3)<br>
 **Development Strategy:** Sequential Task Execution  
 **Primary Objective:** Membangun sistem manajemen event dan tiket kampus secara bertahap, terstruktur, teruji, dan sesuai dengan seluruh dokumentasi proyek.
 
@@ -184,7 +184,7 @@ Pengembangan CampusEvent dibagi menjadi 11 tahap utama.
 - Menghindari penghapusan file yang masih digunakan.
 
 **Task 1.3 — Environment Setup**
-- Memastikan PHP 8.3.x dan Composer tersedia sesuai kebutuhan Laravel.
+- Memastikan PHP 8.2+ (terverifikasi pada PHP 8.5.5) dan Composer tersedia sesuai kebutuhan Laravel.
 - Memverifikasi advisory keamanan Composer dan menentukan versi stabil yang digunakan sebelum instalasi dependency.
 - Memastikan Node.js dan npm tersedia.
 - Menyiapkan Laravel dan Vue.js 3 dengan Vite.
@@ -1194,6 +1194,7 @@ AI tidak boleh mengubah kebutuhan atau arsitektur secara sepihak.
 | 1.1 | Task 7.4 | Retry pembayaran dan idempotency | F-08 |
 | 1.1 | Task 9.1, 9.2 | Pemeriksaan penugasan petugas | F-03 |
 | 1.2 | Tahap 1 | Security hardening, verifikasi email OTP, backfill akun lama, dan proteksi data petugas | F-14, F-15 |
+| 1.3 | Task 1.3 / PHP runtime | Amend baseline F-10 PHP 8.3.x menjadi 8.2+ agar sesuai constraint `composer.json` (`^8.2`) dan minimum dependency; backend suite lulus pada PHP 8.5.5, PHP 8.2/8.3 belum diuji terpisah, workflow CI memakai PHP 8.5 dan belum dijalankan | Tindak lanjut audit 2026-12-02; validasi test lokal |
 
 ---
 
@@ -1317,7 +1318,7 @@ Gunakan status berikut untuk memantau perkembangan:
   - `php tests/Concurrency/run_payment.php` (10 concurrent confirmations, 1 ticket)
   - `php tests/Concurrency/run_checkin.php` (20 concurrent scans, 1 attendance)
   - `php tests/Concurrency/run_expiry.php` (10 concurrent expiration processes, 1 release each)
-- Full backend suite: 122 tests, 628 assertions passing on MySQL InnoDB.
+- Full backend suite: 122 tests, 628 assertions (snapshot historis). Verifikasi terbaru 2026-12-02: 140 tests, 737 assertions pada MySQL InnoDB.
 - Frontend production build: `npm run build` successful.
 
 ### Final Review Fixes
@@ -1367,7 +1368,7 @@ Catatan:
 
 ### Tahap 2 — Penyempurnaan UI/UX
 
-Status: **AWAITING USER REVIEW**. Implementasi frontend yang tersedia telah disinkronkan; pemeriksaan end-to-end pada route berotorisasi belum dilakukan karena tidak menggunakan kredensial akun.
+Status: **AWAITING USER REVIEW**. Implementasi frontend telah disinkronkan; verifikasi visual/e2e pada route berotorisasi dilakukan pada 2026-12-02 dan dicatat di [`ui-ux-checkpoint.md`](./ui-ux-checkpoint.md). Persetujuan manusia atas hasil visual tetap diperlukan.
 
 **Design Read:** CampusEvent adalah platform penemuan event kampus. Pertahankan teal utama `#0F766E`, teal gelap `#115E59`, aksen `#14B8A6`, latar `#F8FAFC`, surface `#FFFFFF`, teks `#0F172A`, teks sekunder `#64748B`, dan border `#E2E8F0`. Gunakan Inter yang sudah ada, navigasi mahasiswa yang ringkas, dashboard admin bergaya SaaS, ritme halaman yang bervariasi, serta kepadatan sesuai konteks. Antislop diterapkan selama implementasi: hindari statistik/klaim rekaan, pola template berulang, ikon dekoratif berlebihan, em dash pada UI, dan target sentuh di bawah 44 px.
 
@@ -1377,7 +1378,7 @@ Status: **AWAITING USER REVIEW**. Implementasi frontend yang tersedia telah disi
 - [x] Memetakan variasi kategori event demo ke empat kategori filter frontend.
 - [x] Mengganti susunan “How it works” bernomor tiga langkah dengan alur editorial yang lebih sesuai konten.
 - [x] Menyamakan target kontrol kecil yang disentuh dalam scope dengan minimum 44 px.
-- [ ] Verifikasi visual/e2e untuk dashboard, check-in, tiket, organisasi, dan laporan dengan sesi berotorisasi.
+- [x] Verifikasi visual/e2e untuk dashboard, check-in, tiket, organisasi, dan laporan dengan sesi berotorisasi (bukti: `docs/ui-ux-checkpoint.md`, 2026-12-02).
 
 **Hasil verifikasi yang dijalankan:**
 
@@ -1393,7 +1394,25 @@ Status: **AWAITING USER REVIEW**. Implementasi frontend yang tersedia telah disi
 - Gambar referensi yang disebut pada prompt tidak tersedia di workspace; arah warna dan gaya mengikuti kesepakatan tertulis pada `docs/prompt.md`.
 - Tidak ada kebutuhan atau endpoint yang ditemukan untuk pengeditan profil mahasiswa; halaman profil/edit tidak ditambahkan.
 - Pembatalan mandiri mahasiswa tetap di luar cakupan versi 1 sesuai REQUIREMENTS.md, ARCHITECTURE.md, dan RULES.md.
-- Route yang membutuhkan sesi terautentikasi tidak diuji di browser; tidak ada kredensial atau OTP nyata yang digunakan.
+- Route berotorisasi telah diuji di browser dengan akun uji pada 2026-12-02; data sementara dibersihkan setelah verifikasi. Screenshot referensi asli tetap tidak tersedia, sehingga perbandingan pixel belum dapat dilakukan.
+
+---
+
+### Tahap 3 — Dependency Security & Deployment Readiness
+
+Status: **AWAITING USER REVIEW**. Tidak ada perubahan requirement bisnis, alur reservasi, transaksi, pembayaran, tiket, check-in, atau permission.
+
+- [x] Membaca 5 advisory Composer: `CVE-2026-133743` (`symfony/http-kernel`), `CVE-2026-133751` dan `CVE-2026-133755` (`symfony/mailer`), `CVE-2026-133746` dan `CVE-2026-133754` (`symfony/routing`). Semua diperbaiki pada cabang Symfony 7.4.24.
+- [x] Memperbarui patch-level: `symfony/http-kernel` 7.4.23 → 7.4.25, `symfony/http-foundation` 7.4.23 → 7.4.25 (dibutuhkan http-kernel), `symfony/mailer` 7.4.22 → 7.4.24, `symfony/routing` 7.4.23 → 7.4.24. Tidak ada upgrade major.
+- [x] `composer audit` bersih setelah pembaruan.
+- [x] Menyelaraskan requirement PHP: `composer.json` memakai `^8.2` sesuai Laravel 12/Sanctum/PHPUnit/Symfony 7.4; dokumentasi menyebut PHP 8.2+ dan runtime yang diverifikasi adalah PHP 8.5.5.
+- [x] Mengganti README scaffold backend/frontend dengan panduan setup, environment, database, migrasi, seeding, test, dan build yang sesuai repository.
+- [x] Menambahkan `.github/workflows/ci.yml` untuk backend test + Composer audit (MySQL 8) dan frontend build. Workflow belum pernah dijalankan di GitHub Actions.
+- [x] Menambahkan `docs/DEPLOYMENT.md` berisi checklist HTTPS/trusted proxy, cookie/Sanctum, secret, migrasi, scheduler/queue, backup/restore, monitoring, dan rollback. Deployment production belum dilakukan.
+- [ ] Menjalankan workflow CI pertama kali dan mencatat hasilnya.
+- [ ] Menetapkan lisensi proyek dan kebijakan privasi/retensi data (keputusan pemilik data).
+
+Bukti pengujian tindak lanjut: `composer audit` tanpa advisory, seluruh backend test lulus, dan `npm run build` lulus (angka aktual dicatat pada laporan sesi/`docs/PORTFOLIO.md`).
 
 ---
 

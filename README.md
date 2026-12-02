@@ -2,16 +2,26 @@
 
 Integrated Campus Event & Ticketing Management System.
 
-- `backend/` — Laravel 12 REST API (PHP 8.3.x, MySQL InnoDB, Sanctum cookie-based SPA auth)
+- `backend/` — Laravel 12 REST API (PHP 8.2+, MySQL InnoDB, Sanctum cookie-based SPA auth)
 - `frontend/` — Vue.js 3 + Vite + Pinia + Axios
-- `docs/` — REQUIREMENTS, ARCHITECTURE, RULES, TASKS
+- `docs/` — REQUIREMENTS, ARCHITECTURE, RULES, TASKS, PORTFOLIO, DEPLOYMENT
 
 ## Requirements
 
-- PHP 8.3.x with `pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `ctype`, `json`, `bcmath`, `curl`, `fileinfo`
-- Composer
-- Node.js 20+ and npm
+- PHP 8.2 or newer. Laravel 12, Sanctum 4, PHPUnit 11, and Symfony 7.4 all declare
+  `^8.2`/`>=8.2`; this repository was verified on PHP 8.5.5. Validate any other
+  runtime with the backend test suite before claiming support for it.
+- PHP extensions: `pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `ctype`,
+  `json`, `bcmath`, `curl`, `fileinfo`
+- Composer 2.x
+- Node.js 24 (verified) and npm; Vite 8 requires a modern Node.js release
 - MySQL 8.x (InnoDB)
+
+Backend and frontend have their own setup notes in
+[`backend/README.md`](backend/README.md) and [`frontend/README.md`](frontend/README.md).
+Deployment and operational requirements are in
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). No production deployment has been
+performed or verified from this repository.
 
 ## Backend setup
 
@@ -76,8 +86,12 @@ CREATE DATABASE campusevent_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_c
 ```sh
 php artisan migrate
 php artisan db:seed
-php artisan serve --host=127.0.0.1 --port=8000
+php artisan serve --host=127.0.0.1 --port=8001
 ```
+
+The backend port must match the Vite proxy in `frontend/vite.config.js`, which
+targets `http://localhost:8001`. If you prefer port 8000, change both the
+`artisan serve` command and the proxy target together.
 
 The seeder creates only one Super Admin account from `backend/.env`.
 The account is marked email-verified and can log in immediately.
@@ -108,12 +122,12 @@ npm run dev
 ```
 
 The Vite dev server runs on `http://localhost:5173` and proxies `/api` and
-`/sanctum` to `http://127.0.0.1:8000`.
+`/sanctum` to `http://localhost:8001`.
 
 ## Health check
 
 ```sh
-curl http://127.0.0.1:8000/api/v1/health
+curl http://127.0.0.1:8001/api/v1/health
 ```
 
 ## Tests
@@ -139,5 +153,46 @@ php tests/Concurrency/run_expiry.php   # concurrent reservation expiration
 
 Tests use the `campusevent_test` MySQL database. The database name and connection
 are set in `backend/phpunit.xml`; host, port, username, and password are read from
-your local environment or CI secrets, so no database credentials are committed.
+your local environment or CI workflow. CI uses a run-scoped password for its
+disposable MySQL service; no production database credentials are committed.
 Set `DB_HOST`, `DB_PORT`, `DB_USERNAME`, and `DB_PASSWORD` before running the suite.
+
+### Frontend build
+
+```sh
+cd frontend
+npm run build
+```
+
+There is no frontend unit/e2e test runner configured in `package.json` yet. The
+build is the current automated frontend check.
+
+## Dependency audit
+
+```sh
+cd backend
+composer audit
+```
+
+Run this after any Composer change and before a release. The audit is also part
+of the CI workflow. Do not upgrade major versions only to silence an advisory;
+prefer the patched release within the current major line and re-run the suite.
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on push and pull
+request:
+
+- backend: Composer install, dependency audit, and `php artisan test` against a
+  MySQL 8 service;
+- frontend: `npm ci` and `npm run build`.
+
+The workflow is configuration only; it has not been executed by this audit.
+Confirm the first run in GitHub Actions before treating it as evidence.
+
+## Deployment
+
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the production checklist:
+HTTPS and trusted proxies, Sanctum/cookie configuration, environment secrets,
+migrations, scheduler and queue workers, backup/restore, monitoring, and
+rollback. No production deployment has been performed or verified.

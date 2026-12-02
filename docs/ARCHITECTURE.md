@@ -4,9 +4,9 @@
 ## System Architecture & Technical Design
 
 **Document Type:** Software Architecture Specification  
-**Version:** 1.2  
+**Version:** 1.3<br>
 **Project:** CampusEvent  
-**Status:** Approved Architecture (Amendment 2)  
+**Status:** Awaiting User Review (Amendment 3)<br>
 **Architecture Pattern:** 3-Tier Architecture + MVC REST API
 
 ---
@@ -51,7 +51,7 @@ Frontend dan backend berkomunikasi menggunakan REST API dengan format pertukaran
 | Database | MySQL InnoDB | Relational Data Storage |
 | QR Code | QR Code Library | Digital Ticket Generation |
 | Scheduler | Laravel Scheduler | Reservation Expiration |
-| Runtime | PHP 8.3.x, Node.js | Application Execution |
+| Runtime | PHP 8.2+ (verified on 8.5.5), Node.js | Application Execution |
 | Version Control | Git | Source Code Management |
 
 Frontend dan backend dikembangkan sebagai aplikasi terpisah dalam satu repository atau struktur proyek yang terorganisasi.
@@ -1132,7 +1132,8 @@ Skenario:
 Komponen pengembangan:
 
 - Visual Studio Code.
-- PHP 8.3.x dan Composer.
+- PHP 8.2+ (dependency floor for Laravel 12 and Symfony 7.4; verified on PHP
+  8.5.5) dan Composer.
 - Laravel.
 - Node.js dan npm.
 - Vue.js dan Vite.
@@ -1142,6 +1143,8 @@ Komponen pengembangan:
 Lokasi folder kerja utama proyek: `C:\laragon\www\campusevent`.
 
 Sebelum instalasi dependency, versi Composer yang digunakan harus diverifikasi terhadap advisory keamanan yang berlaku. Folder kerja lama di luar lokasi utama tidak boleh dihapus sebelum isinya diverifikasi.
+
+Persyaratan deployment production (HTTPS dan trusted proxy, konfigurasi cookie/Sanctum, environment secret, migrasi, scheduler/queue, backup/restore, monitoring, dan rollback) dirangkum di [`DEPLOYMENT.md`](./DEPLOYMENT.md). Dokumen tersebut adalah checklist dan rekomendasi; deployment production belum pernah dilakukan atau diverifikasi dari repository ini.
 
 ## 15.2 Recommended Project Structure
 
@@ -1205,7 +1208,7 @@ Struktur tersebut merupakan rancangan awal dan dapat disesuaikan ketika implemen
 | ADR-09 | Laravel Scheduler | Mengelola reservasi kedaluwarsa |
 | ADR-10 | Laravel Sanctum (Cookie-Based SPA) | Autentikasi SPA yang aman tanpa menyimpan token di localStorage |
 | ADR-11 | Multi-role Account | Satu akun dapat memiliki beberapa role tanpa duplikasi akun |
-| ADR-12 | PHP 8.3.x | Runtime yang didukung dan memiliki ekstensi yang dibutuhkan |
+| ADR-12 | PHP 8.2+ (verified on 8.5.5) | Runtime minimum required by Laravel 12/Symfony 7.4; the verified audit runtime is PHP 8.5.5 |
 | ADR-13 | Administrative Cancellation | Pembatalan mandiri di luar cakupan v1 dan kuota dilepas secara terkendali |
 
 ---
@@ -1235,11 +1238,14 @@ Perubahan arsitektur harus dievaluasi terlebih dahulu agar tidak bertentangan de
 | 1.2 | §5.4, §5.5 | Aturan integritas dan indeks kode verifikasi email | F-14 |
 | 1.2 | §7.2, §7.3 | Endpoint verifikasi/kirim ulang OTP dan alur verifikasi email | F-14 |
 | 1.2 | §13.2 | Hash OTP, rate limit, backfill akun lama, dan proteksi data petugas | F-14, F-15 |
+| 1.3 | §2, §15.1, ADR-12 | Amend baseline F-10 dari PHP 8.3.x ke 8.2+ agar sesuai `composer.json` (`^8.2`) dan minimum dependency; backend suite lulus pada PHP 8.5.5, PHP 8.2/8.3 belum diuji terpisah, CI memakai PHP 8.5 dan belum dijalankan | Tindak lanjut audit 2026-12-02 |
+
+Baris versi 1.1–1.2 adalah riwayat perubahan. Requirement runtime yang berlaku mengikuti baris 1.3, §2, §15.1, dan ADR-12: PHP 8.2+ dengan runtime terverifikasi PHP 8.5.5.
 
 **Project:** CampusEvent  
 **Document:** ARCHITECTURE.md  
-**Version:** 1.2  
-**Status:** Approved Architecture (Amendment 2)
+**Version:** 1.3<br>
+**Status:** Awaiting User Review (Amendment 3)
 
 ---
 
