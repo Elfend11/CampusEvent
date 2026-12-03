@@ -102,8 +102,11 @@ class CheckInService
 
     public function canCheckInEvent(User $officer, Event $event, bool $lockAssignment = false): bool
     {
-        if ($officer->hasRole(UserRole::SUPER_ADMIN)) {
-            return true;
+        if (
+            ! $officer->hasRole(UserRole::CHECK_IN_OFFICER)
+            || $officer->hasAnyRole([UserRole::SUPER_ADMIN, UserRole::ORGANIZATION_ADMIN])
+        ) {
+            return false;
         }
 
         $assignment = OrganizationCheckInOfficer::query()
@@ -116,8 +119,7 @@ class CheckInService
 
         $activeAssignment = $assignment->with('application')->first();
 
-        return $officer->hasRole(UserRole::CHECK_IN_OFFICER)
-            && $event->eventOfficers()->where('user_id', $officer->id)->exists()
+        return $event->eventOfficers()->where('user_id', $officer->id)->exists()
             && $activeAssignment?->application?->status === CheckInOfficerApplicationStatus::APPROVED;
     }
 

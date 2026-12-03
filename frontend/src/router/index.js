@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { useAuthStore } from '@/stores/auth'
+import api from '@/services/api'
 import HomeView from '@/views/HomeView.vue'
 
 const router = createRouter({
@@ -123,7 +124,7 @@ const router = createRouter({
       path: '/check-in',
       name: 'check-in',
       component: () => import('@/views/checkin/CheckInView.vue'),
-      meta: { requiresAuth: true, roles: ['CHECK_IN_OFFICER', 'SUPER_ADMIN'] },
+      meta: { requiresAuth: true, roles: ['CHECK_IN_OFFICER'], requiresActiveOfficer: true },
     },
     {
       path: '/officer',
@@ -185,6 +186,26 @@ router.beforeEach(async (to) => {
 
   if (to.meta.roles && !to.meta.roles.some((role) => auth.roles.includes(role))) {
     return { name: isOfficerOnly ? 'officer-dashboard' : 'dashboard' }
+  }
+
+  if (to.meta.requiresActiveOfficer) {
+    if (auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN'])) {
+      return { name: 'dashboard' }
+    }
+
+    try {
+      await api.get('/check-in/events')
+    } catch (error) {
+      if (error.response?.status === 401) {
+        return { name: 'login', query: { redirect: to.fullPath } }
+      }
+
+      if (error.response?.status === 403) {
+        return { name: 'officer-dashboard' }
+      }
+
+      throw error
+    }
   }
 
   // Check-in officers use their own portal instead of the student dashboard.

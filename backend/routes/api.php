@@ -60,11 +60,11 @@ Route::prefix('v1')->group(function () {
             Route::get('/reports/attendance/{event}', [ReportController::class, 'attendance']);
         });
 
-        Route::middleware(['role:SUPER_ADMIN,CHECK_IN_OFFICER', 'officer.portal'])->group(function () {
+        Route::middleware(['role:CHECK_IN_OFFICER', 'officer.portal'])->group(function () {
             Route::get('/check-in/history', [CheckInController::class, 'history']);
         });
 
-        Route::middleware(['role:SUPER_ADMIN,CHECK_IN_OFFICER', 'active.officer'])->group(function () {
+        Route::middleware(['role:CHECK_IN_OFFICER', 'active.officer'])->group(function () {
             Route::post('/tickets/validate', [TicketController::class, 'validateToken'])
                 ->middleware('throttle:60,1');
 

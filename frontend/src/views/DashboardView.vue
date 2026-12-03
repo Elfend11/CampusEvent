@@ -36,7 +36,11 @@ const roleTones = {
 }
 
 const isAdmin = computed(() => auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']))
-const isOfficer = computed(() => auth.hasAnyRole(['CHECK_IN_OFFICER', 'SUPER_ADMIN']))
+const isOfficer = computed(
+  () =>
+    auth.hasRole('CHECK_IN_OFFICER') &&
+    !auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']),
+)
 const isStudent = computed(() => auth.hasRole('STUDENT'))
 
 const quickActions = computed(() => {

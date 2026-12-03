@@ -265,7 +265,6 @@ onBeforeUnmount(() => {
           <p class="site-footer__heading">Pengelola</p>
           <RouterLink v-if="isAdmin" :to="{ name: 'manage-events' }">Kelola event</RouterLink>
           <RouterLink v-if="isAdmin" :to="{ name: 'organizations' }">Organisasi</RouterLink>
-          <RouterLink v-if="isOfficer" :to="{ name: 'check-in' }">Check-in</RouterLink>
         </nav>
       </div>
 

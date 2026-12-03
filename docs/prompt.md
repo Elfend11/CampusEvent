@@ -3060,4 +3060,114 @@ Laporkan file yang diubah, akar masalah timezone, solusi yang diterapkan, hasil 
 
 Kerjakan langsung pada project yang sedang terbuka. Jangan hanya memberikan rekomendasi atau menulis rencana perbaikan.
 
-# 37 -
+# 37 - Lanjutkan perbaikan project CampusEvent yang sedang terbuka. Saya ingin memisahkan kewenangan Admin/Pengelola dan CIO (Check-in Officer) berdasarkan dua screenshot yang saya berikan.
+
+Masalah saat ini
+
+Pada portal Admin/Pengelola terdapat menu Check-in dan halaman validasi tiket yang berisi:
+
+Pemilihan event
+
+Pemindaian QR
+
+Input token tiket
+
+Tombol Validasi dan check-in
+
+Fitur tersebut seharusnya hanya tersedia untuk CIO/Petugas Check-in, bukan Admin/Pengelola.
+
+Perubahan yang harus dilakukan
+
+1. Portal Admin/Pengelola
+
+Hilangkan menu Check-in dari navigasi Admin/Pengelola.
+
+Admin tidak boleh membuka halaman validasi tiket melalui URL langsung.
+
+Admin tidak boleh melakukan scan QR, memasukkan token, atau menjalankan proses check-in.
+
+Admin tetap memiliki akses ke fitur pengelolaan sesuai kewenangannya yang sudah ada.
+
+Admin berfokus pada pengelolaan dan penerimaan/pemantauan laporan.
+
+Jangan menghapus fitur laporan yang sudah tersedia.
+
+2. Portal CIO/Petugas Check-in
+
+Menu Check-in tetap tersedia pada navigasi CIO.
+
+Halaman validasi tiket hanya dapat diakses oleh pengguna dengan role CHECK_IN_OFFICER yang sudah aktif dan disetujui.
+
+CIO hanya dapat memilih event yang benar-benar ditugaskan kepadanya melalui assignment aktif.
+
+CIO dapat melakukan scan QR atau memasukkan token tiket secara manual.
+
+CIO dapat melihat informasi tiket dan melakukan validasi/check-in sesuai aturan yang sudah ada.
+
+CIO tidak boleh mengakses event organisasi lain atau event yang tidak ditugaskan.
+
+Dashboard CIO tetap menampilkan organisasi aktif, event yang ditugaskan, dan riwayat check-in.
+
+3. Pembatasan backend wajib
+
+Jangan hanya menyembunyikan menu di frontend.
+
+Periksa dan perbaiki:
+
+Route frontend dan navigation guard.
+
+Middleware/authorization backend.
+
+Policy atau service yang memvalidasi akses check-in.
+
+Endpoint daftar event untuk check-in.
+
+Endpoint scan QR dan validasi token.
+
+Pastikan Admin/Pengelola tidak dapat melakukan check-in melalui API, meskipun mencoba mengakses endpoint secara langsung.
+
+Akses check-in operasional harus dibatasi kepada CIO yang aktif, disetujui, dan memiliki assignment event yang valid.
+
+4. Pertahankan aturan bisnis
+
+Jangan merusak:
+
+Validasi tiket berbayar dan status tiket.
+
+Pencegahan check-in ganda.
+
+Validasi event yang sedang berlangsung.
+
+Keamanan token QR.
+
+Riwayat kehadiran.
+
+Mekanisme assignment CIO.
+
+Alur autentikasi mahasiswa, admin, dan CIO.
+
+Jangan mengubah kewenangan pengelolaan event/organisasi yang tidak terkait dengan permintaan ini.
+
+5. Pengujian
+
+Tambahkan atau sesuaikan test untuk memastikan:
+
+CIO aktif dan ditugaskan dapat melakukan check-in.
+
+CIO tanpa assignment tidak dapat melakukan check-in.
+
+CIO dari organisasi lain tidak dapat melakukan check-in pada event tersebut.
+
+Admin/Pengelola tidak dapat mengakses halaman dan endpoint check-in.
+
+Admin tetap dapat mengakses laporan.
+
+Student tetap tidak dapat melakukan check-in.
+
+Jalankan backend test, frontend build, Pint, dan git diff --check.
+
+Jangan menjalankan migrate:fresh, reset database, atau operasi destruktif. Jangan commit atau push.
+
+Kerjakan langsung pada project yang sedang terbuka dan laporkan file yang diubah serta hasil pengujian.
+
+# 38 -
