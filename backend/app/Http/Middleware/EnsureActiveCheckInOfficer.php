@@ -18,11 +18,10 @@ class EnsureActiveCheckInOfficer
             abort(401, 'Unauthenticated.');
         }
 
-        if ($user->hasRole(UserRole::SUPER_ADMIN)) {
-            return $next($request);
-        }
-
-        if (! $user->hasRole(UserRole::CHECK_IN_OFFICER)) {
+        if (
+            ! $user->hasRole(UserRole::CHECK_IN_OFFICER)
+            || $user->hasAnyRole([UserRole::SUPER_ADMIN, UserRole::ORGANIZATION_ADMIN])
+        ) {
             abort(403, 'Anda tidak memiliki akses untuk tindakan ini.');
         }
 

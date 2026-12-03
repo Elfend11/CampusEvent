@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\CheckInOfficerApplicationStatus;
 use App\Enums\EventStatus;
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CheckIn\CheckInRequest;
 use App\Http\Resources\CheckInTicketResource;
@@ -54,16 +53,14 @@ class CheckInController extends Controller
             ->whereHas('organization', fn ($organizations) => $organizations
                 ->where('status', Organization::STATUS_ACTIVE));
 
-        if (! $user->hasRole(UserRole::SUPER_ADMIN)) {
-            $query
-                ->whereHas('eventOfficers', fn ($officers) => $officers->where('user_id', $user->id))
-                ->whereHas('organization.checkInOfficer', fn ($officers) => $officers
-                    ->where('user_id', $user->id)
-                    ->whereHas('application', fn ($applications) => $applications->where(
-                        'status',
-                        CheckInOfficerApplicationStatus::APPROVED->value,
-                    )));
-        }
+        $query
+            ->whereHas('eventOfficers', fn ($officers) => $officers->where('user_id', $user->id))
+            ->whereHas('organization.checkInOfficer', fn ($officers) => $officers
+                ->where('user_id', $user->id)
+                ->whereHas('application', fn ($applications) => $applications->where(
+                    'status',
+                    CheckInOfficerApplicationStatus::APPROVED->value,
+                )));
 
         return response()->json([
             'data' => $query->orderBy('event_start')->get()->map(fn (Event $event) => [

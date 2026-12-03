@@ -18,7 +18,6 @@ const drawerClose = ref(null)
 
 const isAdmin = computed(() => auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']))
 const isSuperAdmin = computed(() => auth.hasRole('SUPER_ADMIN'))
-const isOfficer = computed(() => auth.hasAnyRole(['CHECK_IN_OFFICER', 'SUPER_ADMIN']))
 const isDashboardRoute = computed(() => route.name === 'dashboard')
 const isEventRoute = computed(() =>
   [
@@ -33,7 +32,6 @@ const isEventRoute = computed(() =>
 const isOrganizationsRoute = computed(() =>
   ['organizations', 'organization-detail'].includes(route.name),
 )
-const isCheckInRoute = computed(() => route.name === 'check-in')
 const isOfficerManagementRoute = computed(() => route.name === 'manage-check-in-officers')
 
 const initials = computed(() => {
@@ -192,15 +190,6 @@ onBeforeUnmount(() => {
           >
             Petugas
           </RouterLink>
-          <RouterLink
-            v-if="isOfficer"
-            :to="{ name: 'check-in' }"
-            class="admin-link"
-            :class="{ 'admin-link--active': isCheckInRoute }"
-            :aria-current="isCheckInRoute ? 'page' : undefined"
-          >
-            Check-in
-          </RouterLink>
         </nav>
 
         <div class="admin-actions">
@@ -340,16 +329,6 @@ onBeforeUnmount(() => {
               @click="closeMobile()"
             >
               Petugas
-            </RouterLink>
-            <RouterLink
-              v-if="isOfficer"
-              :to="{ name: 'check-in' }"
-              class="drawer__link"
-              :class="{ 'drawer__link--active': isCheckInRoute }"
-              :aria-current="isCheckInRoute ? 'page' : undefined"
-              @click="closeMobile()"
-            >
-              Check-in
             </RouterLink>
           </nav>
 

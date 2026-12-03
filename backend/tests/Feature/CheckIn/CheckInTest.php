@@ -260,17 +260,58 @@ class CheckInTest extends TestCase
             ->assertUnauthorized();
     }
 
-    public function test_super_admin_can_check_in_without_officer_assignment(): void
+    public function test_check_in_event_list_only_contains_events_assigned_to_the_active_officer(): void
+    {
+        $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+        $assignedEvent = $this->freeEvent();
+        $unassignedEvent = $this->freeEvent([
+            'organization_id' => $assignedEvent->organization_id,
+        ]);
+        $otherOrganizationEvent = $this->freeEvent();
+        $this->verifyOfficer($officer, $assignedEvent);
+        $otherOrganizationEvent->officers()->attach($officer->id);
+
+        $this->actingAs($officer)
+            ->getJson('/api/v1/check-in/events')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $assignedEvent->id);
+    }
+
+    public function test_admin_roles_cannot_access_check_in_even_with_an_officer_assignment(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);
-        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
-        [$event, , $token] = $this->issueFreeTicket($student);
 
-        $this->actingAs($admin)
-            ->postJson('/api/v1/check-in/validate', ['token' => $token])
-            ->assertOk();
+        foreach ([UserRole::SUPER_ADMIN, UserRole::ORGANIZATION_ADMIN] as $adminRole) {
+            $event = $this->freeEvent();
+            [, , $token] = $this->issueFreeTicket($student, $event);
+            $admin = $this->userWithRole($adminRole);
+            UserRoleAssignment::create([
+                'user_id' => $admin->id,
+                'role' => UserRole::CHECK_IN_OFFICER->value,
+            ]);
+            $this->verifyOfficer($admin, $event);
 
-        $this->assertSame(1, Attendance::count());
+            $this->actingAs($admin)
+                ->getJson('/api/v1/check-in/events')
+                ->assertForbidden();
+
+            $this->actingAs($admin)
+                ->postJson('/api/v1/check-in/validate', [
+                    'token' => $token,
+                    'event_id' => $event->id,
+                ])
+                ->assertForbidden();
+
+            $this->actingAs($admin)
+                ->postJson('/api/v1/tickets/validate', [
+                    'token' => $token,
+                    'event_id' => $event->id,
+                ])
+                ->assertForbidden();
+        }
+
+        $this->assertSame(0, Attendance::count());
     }
 
     public function test_check_in_is_rejected_outside_event_window(): void
