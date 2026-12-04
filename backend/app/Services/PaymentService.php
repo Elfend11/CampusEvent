@@ -7,6 +7,7 @@ use App\Enums\RegistrationStatus;
 use App\Models\Event;
 use App\Models\Payment;
 use App\Models\Registration;
+use App\Models\Ticket;
 use Illuminate\Support\Facades\DB;
 
 class PaymentService
@@ -61,41 +62,59 @@ class PaymentService
     public function simulate(Payment $payment, bool $successful = true): array
     {
         return DB::transaction(function () use ($payment, $successful) {
+            // Global lock order: events -> registrations -> payments. The
+            // immutable foreign keys are read before locking so every critical
+            // flow (registration, payment, expiration, cancellation) acquires
+            // the event inventory lock first.
+            $registrationId = $payment->registration_id;
+            $eventId = Registration::query()
+                ->whereKey($registrationId)
+                ->value('event_id');
+
+            /** @var Event $event */
+            $event = Event::query()
+                ->whereKey($eventId ?? 0)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            /** @var Registration $registration */
+            $registration = Registration::query()
+                ->whereKey($registrationId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             /** @var Payment $lockedPayment */
             $lockedPayment = Payment::query()
                 ->whereKey($payment->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            /** @var Registration $registration */
-            $registration = Registration::query()
-                ->whereKey($lockedPayment->registration_id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            /** @var Event $event */
-            $event = Event::query()
-                ->whereKey($registration->event_id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
             if ($lockedPayment->status === PaymentStatus::PAID) {
-                if (! $registration->ticket()->exists()) {
+                // Locking read: a previous transaction may have committed the
+                // ticket after this transaction's REPEATABLE READ snapshot was
+                // established, so a plain exists() check could miss it.
+                $ticket = $registration->ticket()->lockForUpdate()->first();
+
+                if ($ticket === null) {
                     return $this->result(
                         $lockedPayment,
                         $registration,
+                        $event,
+                        null,
                         'Pembayaran sudah lunas tetapi tiket tidak ditemukan.',
                         409,
                     );
                 }
 
-                return $this->result($lockedPayment, $registration);
+                return $this->result($lockedPayment, $registration, $event, $ticket);
             }
 
             if ($registration->status !== RegistrationStatus::PENDING) {
                 return $this->result(
                     $lockedPayment,
                     $registration,
+                    $event,
+                    null,
                     'Reservasi tidak aktif dan tidak dapat dibayar.',
                     409,
                 );
@@ -109,6 +128,8 @@ class PaymentService
                 return $this->result(
                     $lockedPayment,
                     $registration,
+                    $event,
+                    null,
                     'Reservasi sudah kedaluwarsa.',
                     409,
                 );
@@ -120,7 +141,7 @@ class PaymentService
                     'paid_at' => null,
                 ]);
 
-                return $this->result($lockedPayment, $registration);
+                return $this->result($lockedPayment, $registration, $event);
             }
 
             if ($lockedPayment->status === PaymentStatus::FAILED) {
@@ -143,7 +164,7 @@ class PaymentService
 
             [$ticket, $ticketToken] = $this->tickets->issue($registration);
 
-            return $this->result($lockedPayment, $registration, null, 200, $ticketToken);
+            return $this->result($lockedPayment, $registration, $event, $ticket, null, 200, $ticketToken);
         }, 3);
     }
 
@@ -159,15 +180,36 @@ class PaymentService
     private function result(
         Payment $payment,
         Registration $registration,
+        Event $event,
+        ?Ticket $ticket = null,
         ?string $error = null,
         int $status = 200,
         ?string $ticketToken = null,
     ): array {
-        $relations = ['registration.event.organization', 'registration.ticket'];
+        $event->loadMissing('organization');
+
+        // Build the response from the rows locked/updated by this transaction
+        // instead of calling fresh(), which would use a possibly stale
+        // REPEATABLE READ snapshot for concurrent idempotent requests.
+        //
+        // Payment and registration are serialized in both directions, so use a
+        // shallow copy for the nested payment->registration branch to avoid an
+        // infinite resource recursion.
+        $registrationForPayment = clone $registration;
+        $registrationForPayment->setRelation('event', $event);
+        $registrationForPayment->setRelation('ticket', $ticket);
+        $registrationForPayment->unsetRelation('payment');
+
+        $paymentForResource = clone $payment;
+        $paymentForResource->setRelation('registration', $registrationForPayment);
+
+        $registration->setRelation('event', $event);
+        $registration->setRelation('payment', $payment);
+        $registration->setRelation('ticket', $ticket);
 
         return [
-            'payment' => $payment->fresh($relations),
-            'registration' => $registration->fresh(['event.organization', 'payment', 'ticket']),
+            'payment' => $paymentForResource,
+            'registration' => $registration,
             'ticket_token' => $ticketToken,
             'error' => $error,
             'status' => $status,

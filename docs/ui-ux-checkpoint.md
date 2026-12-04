@@ -38,8 +38,9 @@ Branch: `docs/architecture-amendment`
 
 ## Verifikasi aktual sesi ini
 
-- `npm run build` di `frontend`: lulus (179 modul, tanpa error).
-- `php artisan test` di `backend`: **140 passed (737 assertions)**, termasuk RegistrationTest (19), PaymentTest (11), TicketTest (11), CheckInTest (9), ReportTest (10), EventManagementTest (19), dan tes integrasi/keamanan.
+- `npm run build` di `frontend`: lulus (416 modul, tanpa error).
+- `npm test` di `frontend` (tindak lanjut 2026-12-04): **36 tests lulus** di 9 file dengan Vitest + Vue Test Utils, mencakup utility, auth store, router guard, countdown, event detail, payment, ticket, dan check-in.
+- `php artisan test` di `backend`: snapshot sesi UI **140 passed (737 assertions)**. Tindak lanjut 2026-12-04: **180 tests, 994 assertions lulus**, termasuk RegistrationTest, PaymentTest, TicketTest, CheckInTest, ReportTest, EventManagementTest, invariant inventori, dan tes integrasi/keamanan.
 - Browser lokal: homepage publik, discovery, detail event terbuka/tertutup, login/register, dashboard SUPER_ADMIN dan STUDENT, manajemen event, organisasi, laporan, registrasi, pembayaran pending/lunas/gagal, daftar tiket, detail tiket, dan check-in diperiksa.
 - Perilaku role pada event terbuka: pengunjung melihat `Masuk untuk mendaftar`; admin tanpa `STUDENT` mendapat pesan role tanpa tombol daftar; mahasiswa melihat `Daftar sekarang`.
 - Responsif: tidak ada horizontal overflow pada 360, 390, 768, 1366, dan 1440 px; drawer mobile dan menu akun berfungsi.

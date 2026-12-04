@@ -21,7 +21,14 @@ same free slot and both reserve it.
 3. The quota is re-checked **after** the lock is acquired (`assertEventAcceptsRegistration()`
    and `availableQuota()`), so stale reads are impossible.
 4. `reserved_count` / `sold_count` are incremented on the locked row only.
-5. The database invariant `reserved_count + sold_count <= capacity` is preserved.
+5. The database invariant `reserved_count + sold_count <= capacity` is preserved and
+   additionally enforced by MySQL `CHECK` constraints (migration
+   `2026_12_04_000001_add_inventory_check_constraints_to_events.php`, requires MySQL 8.0.16+):
+   `capacity >= 1`, `reserved_count >= 0`, `sold_count >= 0`, and
+   `reserved_count + sold_count <= capacity`.
+6. Capacity updates (`EventService::update`) also run in a transaction that locks the
+   event row, re-reads the counters, and rejects a new capacity below
+   `reserved_count + sold_count`. A capacity change therefore cannot race a registration.
 
 ### B. ACID Transaction and Rollback
 
@@ -44,8 +51,14 @@ same free slot and both reserve it.
 
 ### D. Deadlock & Idempotency
 
-- Payment, expiration and administrative cancellation lock **registration first, then the
-  event inventory row** (consistent order, per ARCHITECTURE §9.6 and RULES §11.6).
+- All inventory-mutating flows use one global lock order:
+  **`events` → `registrations` → `payments` → `tickets` → `attendances`** (per
+  ARCHITECTURE §9.5–§9.7 and RULES §11.4/§11.6). Payment confirmation, expiration,
+  cancellation and check-in acquire rows only in this sequence, so they cannot deadlock
+  each other. Registration already follows this order: it locks the event row first.
+- Check-in is the one documented exception: it locks only `tickets` (and then
+  `attendances`) and never mutates event inventory, so it cannot participate in an
+  inventory cycle.
 - Payment confirmation is idempotent: a `PAID` payment returns the existing ticket instead of
   issuing a new one.
 - Check-in locks the ticket row and checks the existing attendance, so one ticket produces at
@@ -66,6 +79,7 @@ processes (not SQLite, not mocks).
 | 10 concurrent confirmations of the same payment | `php tests/Concurrency/run_payment.php` | all 10 idempotent OK; exactly 1 ticket, `sold_count=1`, `reserved_count=0`, payment `PAID` |
 | 20 concurrent check-ins of the same token | `php tests/Concurrency/run_checkin.php` | 1 success, 19 rejected (409); 1 attendance row; ticket `USED` |
 | 10 concurrent `registrations:expire` processes over 5 reservations | `php tests/Concurrency/run_expiry.php` | 5 expired, exactly 5 quota releases, `reserved_count=0`, never negative, 0 tickets |
+| Concurrent registrations vs. capacity updates | `php tests/Concurrency/run_capacity.php` | 40 attempts: 5 registrations OK, 2 capacity updates OK, 37 rejected; final `capacity=8`, `sold_count=5`, `reserved_count=0`; invariant held |
 
 ### ACID rollback evidence (feature tests)
 
@@ -90,13 +104,20 @@ php tests/Concurrency/run.php
 php tests/Concurrency/run_payment.php
 php tests/Concurrency/run_checkin.php
 php tests/Concurrency/run_expiry.php
+php tests/Concurrency/run_capacity.php
 
 php artisan test
 ```
 
-Each concurrency script creates its own temporary MySQL database
-(`campusevent_concurrency_*`), boots real worker processes, prints the measured counters and
-drops the database afterwards. A non-zero exit code means an invariant was violated.
+Each concurrency runner creates its own uniquely named temporary MySQL database
+(`campusevent_test_<Ymd_His>_<12 hex>`), runs `migrate:fresh` there, boots real worker
+processes behind a temporary-file barrier (all workers signal ready, the parent then
+releases them together), prints the measured counters and drops only the database it
+created. The runner refuses to touch a database name that does not match its
+`campusevent_test_*` allowlist, only connects to loopback hosts (`127.0.0.1`/`localhost`)
+or the `mysql` CI service alias, requires `APP_ENV` to be `local`, `testing`, or `ci`,
+never runs `DROP DATABASE IF EXISTS`, and does not modify the development database. A
+non-zero exit code means an invariant was violated.
 
 ---
 

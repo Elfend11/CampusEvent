@@ -11,6 +11,11 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.js'],
+    clearMocks: true,
+  },
   server: {
     port: 5173,
     proxy: {

@@ -38,6 +38,7 @@ class RegistrationService
             $registration = Registration::query()
                 ->where('user_id', $user->id)
                 ->where('event_id', $lockedEvent->id)
+                ->lockForUpdate()
                 ->first();
 
             if ($registration?->status === RegistrationStatus::CONFIRMED) {
@@ -46,7 +47,12 @@ class RegistrationService
 
             if ($registration !== null && $registration->isReservationExpired()) {
                 $registration->update(['status' => RegistrationStatus::EXPIRED]);
-                $registration->payment()->update(['status' => PaymentStatus::FAILED]);
+
+                $registration->payment()
+                    ->lockForUpdate()
+                    ->first()
+                    ?->update(['status' => PaymentStatus::FAILED]);
+
                 $this->releaseReservedQuota($lockedEvent);
                 $registration->refresh();
             }
@@ -111,6 +117,20 @@ class RegistrationService
     public function expire(Registration $registration): bool
     {
         return DB::transaction(function () use ($registration) {
+            $eventId = Registration::query()
+                ->whereKey($registration->id)
+                ->value('event_id');
+
+            if ($eventId === null) {
+                return false;
+            }
+
+            /** @var Event $event */
+            $event = Event::query()
+                ->whereKey($eventId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             /** @var Registration|null $locked */
             $locked = Registration::query()
                 ->whereKey($registration->id)
@@ -120,12 +140,6 @@ class RegistrationService
             if ($locked === null || ! $locked->isReservationExpired()) {
                 return false;
             }
-
-            /** @var Event $event */
-            $event = Event::query()
-                ->whereKey($locked->event_id)
-                ->lockForUpdate()
-                ->firstOrFail();
 
             $locked->update(['status' => RegistrationStatus::EXPIRED]);
             $this->releaseReservedQuota($event);
@@ -140,6 +154,20 @@ class RegistrationService
     public function cancel(Registration $registration): Registration
     {
         return DB::transaction(function () use ($registration) {
+            $eventId = Registration::query()
+                ->whereKey($registration->id)
+                ->value('event_id');
+
+            if ($eventId === null) {
+                return $registration->fresh(['event.organization', 'payment', 'ticket']);
+            }
+
+            /** @var Event $event */
+            $event = Event::query()
+                ->whereKey($eventId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             /** @var Registration $locked */
             $locked = Registration::query()
                 ->whereKey($registration->id)
@@ -149,12 +177,6 @@ class RegistrationService
             if (in_array($locked->status, [RegistrationStatus::EXPIRED, RegistrationStatus::CANCELLED], true)) {
                 return $locked->fresh(['event.organization', 'payment', 'ticket']);
             }
-
-            /** @var Event $event */
-            $event = Event::query()
-                ->whereKey($locked->event_id)
-                ->lockForUpdate()
-                ->firstOrFail();
 
             if ($locked->status === RegistrationStatus::PENDING) {
                 $locked->update(['status' => RegistrationStatus::CANCELLED]);
@@ -166,9 +188,8 @@ class RegistrationService
                     $event->decrement('sold_count');
                 }
 
-                if ($locked->ticket()->exists()) {
-                    $locked->ticket()->update(['status' => TicketStatus::VOID]);
-                }
+                $ticket = $locked->ticket()->lockForUpdate()->first();
+                $ticket?->update(['status' => TicketStatus::VOID]);
             }
 
             return $locked->fresh(['event.organization', 'payment', 'ticket']);

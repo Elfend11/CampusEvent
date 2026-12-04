@@ -32,9 +32,14 @@ class ReportController extends Controller
         ReportService $service,
     ): JsonResponse {
         $this->authorize('viewReport', $event);
+        $includeParticipantEmail = $request->user()->can('viewParticipantEmails', $event);
 
         return response()->json([
-            'data' => $service->eventReport($event, $request->validated()),
+            'data' => $service->eventReport(
+                $event,
+                $request->validated(),
+                $includeParticipantEmail,
+            ),
         ]);
     }
 
@@ -44,9 +49,14 @@ class ReportController extends Controller
         ReportService $service,
     ): JsonResponse {
         $this->authorize('viewReport', $event);
+        $includeParticipantEmail = $request->user()->can('viewParticipantEmails', $event);
 
         return response()->json([
-            'data' => $service->attendanceReport($event, $request->validated()),
+            'data' => $service->attendanceReport(
+                $event,
+                $request->validated(),
+                $includeParticipantEmail,
+            ),
         ]);
     }
 }

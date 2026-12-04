@@ -127,7 +127,7 @@ Sistem menggunakan mekanisme First Come, First Served (FCFS), yaitu peserta yang
 
 # 3. SYSTEM USERS AND ROLES
 
-CampusEvent memiliki empat role utama.
+Konsep kelompok menetapkan tiga aktor utama: Admin CampusEvent (Super Admin), CIO (Petugas Check-in), dan Mahasiswa. Implementasi mempertahankan role akses `ORGANIZATION_ADMIN` yang sudah digunakan untuk mengelola event organisasi; role ini tetap merupakan akun pengguna, bukan akun organisasi.
 
 Satu akun dapat memiliki lebih dari satu role sesuai penugasan. Hak akses mahasiswa tetap tersedia meskipun akun tersebut memiliki role pengelola. Admin Organisasi hanya dapat mengakses organisasi yang ditugaskan kepadanya, dan Petugas Check-in hanya dapat mengakses event yang ditugaskan kepadanya.
 
@@ -142,6 +142,7 @@ Hak akses:
 - Mengelola organisasi kampus.
 - Melihat seluruh event.
 - Mengelola status organisasi.
+- Meninjau dan menyetujui atau menolak pengajuan Petugas Check-in.
 - Memantau aktivitas sistem.
 - Melihat laporan keseluruhan.
 
@@ -169,12 +170,13 @@ Petugas Check-in bertanggung jawab memverifikasi tiket peserta.
 Hak akses:
 - Login.
 - Melihat event yang ditugaskan.
+- Melihat laporan registrasi, pembatalan, pembayaran, dan kehadiran hanya untuk event yang ditugaskan.
 - Mengakses fitur pemindaian QR Code.
 - Memverifikasi tiket.
 - Mencatat kehadiran.
 - Melihat status check-in.
 
-Petugas tidak memiliki hak untuk mengubah kuota atau data transaksi pendaftaran.
+Petugas adalah akun pengguna, bukan akun organisasi. Alur yang digunakan saat ini adalah pengguna mengajukan diri sebagai petugas untuk organisasi, lalu Super Admin menyetujui atau menolak pengajuan tersebut. Akses laporan dan check-in dibatasi pada event yang ditugaskan serta organisasi dengan penugasan petugas yang aktif. Petugas tidak memiliki hak untuk mengubah kuota atau data transaksi pendaftaran.
 
 ## 3.4 Mahasiswa
 
@@ -264,6 +266,8 @@ Hak akses:
 Catatan: Modul pembayaran merupakan simulasi untuk kebutuhan demonstrasi. Sistem tidak memproses uang sungguhan dan tidak terhubung dengan payment gateway eksternal.
 
 Status pembayaran yang didefinisikan pada `ARCHITECTURE.md` adalah `PENDING`, `PAID`, dan `FAILED`, dengan `PAID` sebagai representasi status berhasil.
+
+Metode e-wallet, transfer bank, dan pembayaran tunai belum dicatat atau diproses sebagai metode pembayaran tersendiri pada implementasi saat ini. Simulasi hanya menyimpan jumlah, status, dan waktu pembayaran; jangan menganggap metode tersebut telah terintegrasi atau pembayaran tunai dapat dikonfirmasi melalui alur khusus.
 
 ## 4.6 Digital Ticket Management
 
@@ -468,7 +472,7 @@ Sistem wajib menangani kondisi berikut:
 |---|---|
 | Super Admin | Login, kelola pengguna, kelola organisasi, pantau platform |
 | Admin Organisasi | Login, kelola event, atur kuota, pantau pendaftaran, lihat laporan |
-| Petugas Check-in | Login, scan QR Code, validasi tiket, catat kehadiran |
+| Petugas Check-in | Login, lihat laporan event yang ditugaskan, scan QR Code, validasi tiket, catat kehadiran |
 | Mahasiswa | Registrasi, login, cari event, daftar event, bayar simulasi, lihat tiket |
 
 ## 8.2 Use Case: Register Event

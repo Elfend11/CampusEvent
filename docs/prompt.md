@@ -3170,4 +3170,991 @@ Jangan menjalankan migrate:fresh, reset database, atau operasi destruktif. Janga
 
 Kerjakan langsung pada project yang sedang terbuka dan laporkan file yang diubah serta hasil pengujian.
 
-# 38 -
+# 38 - MASTER PROMPT — REVISI MENYELURUH FINAL PROJECT CAMPUSEVENT
+
+Saya ingin melakukan revisi menyeluruh terhadap final project CampusEvent berdasarkan hasil audit repository tanggal 4 Desember 2026 dan ketentuan Vibe Coding Final Project Tema 2.
+
+Deadline masih cukup lama. Karena itu, jangan hanya melakukan perbaikan minimal agar project terlihat berhasil. Saya ingin seluruh ketentuan wajib dipenuhi, temuan audit diselesaikan, mekanisme rekayasa diperkuat, dokumentasi disinkronkan, dan pengujian dapat dibuktikan.
+
+Tugasmu adalah IMPLEMENTASI REVISI, bukan sekadar memberikan rekomendasi atau laporan audit.
+
+Namun, setiap perubahan harus didasarkan pada pemeriksaan kode aktual, tidak boleh dilakukan secara asal, dan harus tetap menjaga stabilitas project.
+
+1. IDENTITAS DAN KONTEKS PROJECT
+
+Nama: CampusEvent
+Tema: Tema 2 — Pendaftaran Event & Tiket Kampus (Campus Event System)
+
+Repository lokal:
+D:\laragon\www\campusevent
+
+Arsitektur:
+
+Frontend: Vue.js 3 + Vite
+
+Backend: Laravel REST API
+
+Database: MySQL dengan InnoDB
+
+Autentikasi: Laravel Sanctum
+
+Frontend dan backend berada dalam repository monorepo
+
+Fitur utama:
+
+Manajemen event kampus.
+
+Registrasi mahasiswa.
+
+Distribusi e-ticket berdasarkan kuota.
+
+Reservasi sementara untuk event berbayar.
+
+Simulasi pembayaran.
+
+E-ticket QR Code.
+
+Check-in oleh petugas yang telah disetujui dan ditugaskan.
+
+Dashboard dan laporan.
+
+Gunakan implementasi dan dokumentasi yang ada sebagai dasar. Jangan mengasumsikan seluruh informasi di atas sudah benar tanpa memeriksanya.
+
+2. SUMBER KEBENARAN
+
+Sebelum melakukan revisi, baca dan bandingkan:
+
+Ketentuan tugas Vibe Coding Final Project.
+
+docs/REQUIREMENTS.md
+
+docs/ARCHITECTURE.md
+
+docs/RULES.md
+
+docs/TASKS.md
+
+docs/HARD_PROBLEM.md
+
+README.md
+
+backend/README.md
+
+frontend/README.md
+
+docs/DEPLOYMENT.md
+
+docs/PORTFOLIO.md
+
+Seluruh implementasi backend, frontend, migration, test, dan konfigurasi CI yang relevan.
+
+Jika dokumen tugas asli tersedia di workspace, gunakan dokumen tersebut sebagai sumber utama ketentuan akademis.
+
+Jika ketentuan asli tidak tersedia atau ada bagian yang ambigu, jangan mengarang. Catat bagian tersebut sebagai perlu konfirmasi.
+
+Jangan mengubah ketentuan tugas agar seolah-olah implementasi yang salah menjadi benar.
+
+3. TEMUAN AUDIT YANG WAJIB DITUTUP
+
+Hasil audit sebelumnya menemukan beberapa masalah. Semua harus diperiksa kembali dan diselesaikan apabila masih terbukti ada.
+
+P0 — Integritas kuota dan race condition
+
+A. Perubahan kapasitas event
+
+Temuan:
+Perubahan kapasitas event belum menggunakan transaksi dan locking inventory yang sama dengan proses registrasi.
+
+Revisi:
+
+Telusuri EventController, UpdateEventRequest, EventService jika ada, RegistrationService, dan seluruh jalur perubahan kapasitas.
+
+Pastikan perubahan kapasitas dan registrasi tidak dapat saling mendahului dengan hasil yang merusak kuota.
+
+Gunakan transaksi dan locking yang tepat.
+
+Setelah event dikunci, baca ulang nilai kapasitas dan counter dari database.
+
+Tolak penurunan kapasitas jika kapasitas baru lebih kecil dari jumlah tiket terjual dan reservasi aktif.
+
+Pastikan perubahan kapasitas tidak menyebabkan:
+reserved_count + sold_count > capacity
+
+Pastikan validasi tidak hanya mengandalkan data yang dibaca sebelum transaksi.
+
+Tambahkan test untuk race antara update kapasitas dan registrasi.
+
+Jangan mengandalkan frontend untuk menjaga integritas kuota.
+
+B. Konsistensi urutan locking
+
+Temuan:
+Dokumentasi menyatakan urutan locking konsisten, tetapi implementasi registrasi, pembayaran, expiration, dan pembatalan menggunakan urutan berbeda.
+
+Revisi:
+
+Petakan seluruh transaksi yang menyentuh event, registration, payment, ticket, dan attendance.
+
+Tentukan strategi urutan locking global yang aman.
+
+Refactor seluruh alur yang saling berinteraksi agar mengikuti strategi tersebut.
+
+Jangan hanya mengubah satu service lalu membiarkan service lain menggunakan urutan berbeda.
+
+Pastikan perubahan tetap menjaga idempotency dan aturan bisnis.
+
+Tambahkan pengujian untuk skenario transaksi yang saling berlomba.
+
+Jika terdapat lock yang memang harus berbeda, dokumentasikan alasan teknisnya dan buktikan bahwa tidak menimbulkan deadlock atau inkonsistensi.
+
+Jangan mengklaim deadlock sudah mustahil hanya karena terdapat retry transaksi.
+
+C. Database constraint dan invariant
+
+Temuan:
+Database belum memiliki constraint agregat yang secara langsung menjaga:
+reserved_count + sold_count <= capacity
+
+Revisi:
+
+Evaluasi apakah invariant dapat dipaksakan dengan constraint database yang kompatibel dengan versi MySQL yang digunakan.
+
+Jika memungkinkan, tambahkan constraint melalui migration baru yang aman.
+
+Jangan mengedit migration lama yang sudah pernah digunakan secara destruktif.
+
+Jika constraint agregat tidak dapat diterapkan secara praktis, pastikan invariant dijaga melalui transaksi dan locking yang benar.
+
+Tambahkan test yang membuktikan invariant tetap berlaku pada seluruh jalur registrasi, pembayaran, expiration, pembatalan, dan perubahan kapasitas.
+
+Jangan mengklaim database menjaga invariant jika sebenarnya hanya aplikasi yang menjaganya.
+
+4. P0 — AMANKAN SKRIP CONCURRENCY
+
+Temuan:
+Beberapa runner concurrency menggunakan database bernama tetap dan menjalankan:
+
+DROP DATABASE IF EXISTS
+
+Ini berisiko menghapus database yang salah.
+
+Revisi wajib:
+
+Audit seluruh file dalam backend/tests/Concurrency/.
+
+Identifikasi semua perintah destruktif, koneksi database, dan konfigurasi environment.
+
+Hilangkan penggunaan database tetap yang dapat menunjuk ke database development atau production.
+
+Jangan menjalankan skrip lama yang berpotensi menghapus database.
+
+Jangan melakukan reset database lokal saya.
+
+Jangan menggunakan database development sebagai database concurrency test.
+
+Buat mekanisme pengujian yang aman dengan ketentuan:
+
+Database concurrency harus terisolasi dan eksplisit.
+
+Runner harus memeriksa environment sebelum menjalankan operasi apa pun.
+
+Runner harus menolak koneksi ke database production atau development.
+
+Nama database harus memenuhi aturan allowlist yang jelas, misalnya database khusus test dengan suffix _test.
+
+Jika konfigurasi database tidak aman, runner harus berhenti sebelum melakukan perubahan.
+
+Tidak boleh ada DROP DATABASE terhadap database yang tidak dibuat atau dimiliki oleh proses test.
+
+Jika perlu membuat database sementara, gunakan nama unik dan mekanisme cleanup yang hanya menyentuh database sementara tersebut.
+
+Jika tidak dapat menjamin keamanan otomatis, gunakan database test yang harus disiapkan secara eksplisit dan jangan melakukan cleanup destruktif.
+
+Buat dokumentasi cara menjalankan test concurrency secara aman.
+
+5. P0 — BUKTIKAN THE 30% HARD PROBLEM
+
+Ketentuan:
+Sebuah event memiliki kuota 5 tiket. Sebanyak 100 mahasiswa mencoba melakukan klaim secara konkuren.
+
+Target wajib:
+
+Tepat 5 klaim berhasil memperoleh alokasi kuota.
+
+95 klaim lainnya ditolak atau tidak memperoleh reservasi.
+
+Tidak terjadi overselling.
+
+Tidak ada counter negatif.
+
+Tidak ada duplikasi registrasi atau tiket.
+
+Counter database sesuai dengan data registrasi, reservasi, dan tiket.
+
+Transaksi yang gagal tidak meninggalkan data parsial.
+
+Tidak ada reservasi atau tiket yang terhitung dua kali.
+
+Sistem tetap konsisten ketika operasi pembayaran, expiration, atau pembatalan terjadi bersamaan.
+
+Jangan hanya membuat test yang memanggil service secara berurutan.
+
+Buat atau perbaiki runner concurrency yang:
+
+Menggunakan proses atau koneksi database yang benar-benar terpisah.
+
+Memiliki mekanisme barrier/rendezvous agar worker siap sebelum dilepas bersama.
+
+Mencatat waktu mulai dan hasil setiap worker.
+
+Memeriksa hasil HTTP atau hasil service.
+
+Memeriksa jumlah registrasi, reservasi, payment, tiket, dan counter.
+
+Memeriksa invariant database setelah seluruh worker selesai.
+
+Memiliki output ringkasan yang dapat digunakan sebagai bukti presentasi.
+
+Untuk event gratis:
+
+Lima klaim sukses harus menghasilkan lima tiket yang valid.
+
+Untuk event berbayar:
+
+Lima klaim sukses harus menghasilkan lima reservasi aktif.
+
+Tiket baru diterbitkan setelah pembayaran simulasi berhasil.
+
+Jangan menyamakan reservasi dengan tiket yang sudah terbit.
+
+Jangan menjanjikan FIFO atau “lima request pertama pasti menang” jika implementasi tidak menjamin urutan tersebut.
+
+Jaminan yang harus dibuktikan adalah batas kuota, integritas transaksi, dan hasil akhir yang konsisten.
+
+6. P1 — PERLUAS PENGUJIAN EDGE CASE
+
+Tambahkan atau perbaiki test untuk skenario berikut.
+
+Registrasi
+
+Kuota tersedia.
+
+Kuota habis.
+
+Event ditutup.
+
+Event belum dibuka.
+
+Registrasi ganda oleh mahasiswa yang sama.
+
+Event dinonaktifkan saat registrasi.
+
+Perubahan kapasitas saat registrasi berlangsung.
+
+Dua atau lebih mahasiswa berebut kuota terakhir.
+
+Pembayaran
+
+Pembayaran berhasil.
+
+Pembayaran gagal.
+
+Pembayaran dilakukan dua kali.
+
+Pembayaran bersamaan dengan expiration.
+
+Pembayaran bersamaan dengan pembatalan.
+
+Reservasi sudah expired.
+
+Reservasi tidak lagi valid ketika pembayaran diproses.
+
+Counter tidak berubah dua kali.
+
+Expiration
+
+Reservasi expired mengembalikan kuota tepat satu kali.
+
+Job expiration berjalan bersamaan dengan payment.
+
+Job expiration dijalankan berulang.
+
+Reservasi yang sudah dibayar tidak ikut expired.
+
+Pembatalan
+
+Pembatalan berhasil.
+
+Pembatalan dilakukan dua kali.
+
+Pembatalan bersamaan dengan pembayaran.
+
+Kuota dikembalikan tepat satu kali.
+
+Tiket yang dibatalkan tidak dapat digunakan untuk check-in.
+
+Check-in
+
+QR valid.
+
+QR tidak valid.
+
+Tiket belum aktif.
+
+Tiket sudah dibatalkan.
+
+Tiket sudah check-in.
+
+Dua petugas mencoba check-in tiket yang sama secara bersamaan.
+
+Petugas tidak ditugaskan ke event.
+
+Admin tidak dapat menggunakan check-in jika aturan sistem memang melarangnya.
+
+Setiap test harus menguji perilaku nyata, bukan hanya status HTTP.
+
+7. P1 — PERBAIKI DOKUMENTASI YANG TIDAK SINKRON
+
+Temuan audit sebelumnya:
+
+ARCHITECTURE.md, RULES.md, dan HARD_PROBLEM.md memiliki klaim urutan locking yang tidak sesuai dengan kode.
+
+HARD_PROBLEM.md mengklaim invariant database lebih kuat daripada yang benar-benar tersedia.
+
+README.md dan dokumentasi runner tidak konsisten mengenai database yang digunakan.
+
+ui-ux-checkpoint.md menyatakan super admin dapat melewati assignment check-in, sedangkan implementasi dan test menyatakan admin tidak dapat melakukan check-in.
+
+TASKS.md memiliki status tugas yang perlu dibandingkan dengan hasil implementasi aktual.
+
+Revisi:
+
+Perbarui dokumentasi setelah implementasi diperbaiki.
+
+Jangan mengubah dokumentasi untuk menutupi bug.
+
+Dokumentasikan strategi locking yang benar-benar diterapkan.
+
+Dokumentasikan batasan FIFO secara jujur.
+
+Dokumentasikan perbedaan event gratis dan event berbayar.
+
+Nyatakan pembayaran sebagai simulasi, bukan gateway nyata.
+
+Sinkronkan aturan check-in dengan kode dan test.
+
+Sinkronkan cara menjalankan concurrency test dengan runner aktual.
+
+Perbarui checklist tugas berdasarkan status yang benar-benar terbukti.
+
+Jangan menandai tugas selesai jika belum memiliki bukti.
+
+Semua dokumentasi harus menggambarkan implementasi final, bukan versi sebelumnya.
+
+8. P1 — FRONTEND TESTING
+
+Temuan:
+Frontend belum memiliki test runner otomatis.
+
+Revisi:
+
+Evaluasi kebutuhan test runner yang sesuai dengan Vue 3 dan Vite.
+
+Gunakan solusi yang kompatibel dengan stack saat ini, misalnya Vitest dan Vue Test Utils jika sesuai.
+
+Jangan menambahkan dependency yang tidak diperlukan.
+
+Tambahkan test untuk alur penting:
+
+registrasi dan validasi form;
+
+tampilan status kuota;
+
+state reservasi dan pembayaran;
+
+tampilan tiket;
+
+validasi role dan akses halaman;
+
+check-in dan penanganan error.
+
+Pastikan test tidak hanya menguji komponen presentasional, tetapi juga perilaku dan state penting.
+
+Tambahkan script test ke package.json.
+
+Dokumentasikan cara menjalankan test.
+
+Pastikan frontend build tetap berhasil.
+
+Jika test frontend tidak dapat membuktikan keamanan backend, jangan menggunakannya sebagai pengganti backend authorization test.
+
+9. P1 — CI DAN VALIDASI OTOMATIS
+
+Temuan:
+Konfigurasi CI tersedia, tetapi belum ada bukti run terbaru yang terverifikasi.
+
+Revisi:
+
+Periksa .github/workflows/ci.yml.
+
+Pastikan workflow menggunakan database test yang aman dan terisolasi.
+
+Pastikan backend test, Composer audit, frontend test, dan frontend build tercakup.
+
+Pastikan concurrency test tidak menggunakan database development.
+
+Pastikan konfigurasi CI tidak membutuhkan secret lokal yang tidak tersedia.
+
+Perbaiki workflow jika ditemukan masalah.
+
+Jalankan pemeriksaan lokal yang aman.
+
+Jangan mengklaim GitHub Actions berhasil jika workflow belum benar-benar dijalankan di GitHub.
+
+Jika akses GitHub tidak tersedia, siapkan konfigurasi dan laporkan bahwa verifikasi remote masih menunggu push manual saya.
+
+10. P1 — KEAMANAN DAN OTORISASI
+
+Audit ulang:
+
+Role dan permission.
+
+Ownership event.
+
+Penugasan check-in officer.
+
+Pembatasan akses laporan.
+
+Pembatasan akses tiket.
+
+Validasi status tiket.
+
+Validasi status event.
+
+Rate limiting.
+
+Idempotency.
+
+Perlindungan data sensitif.
+
+Validasi input dan output API.
+
+Pastikan:
+
+Mahasiswa tidak dapat mengakses data mahasiswa lain tanpa izin.
+
+Admin organisasi hanya mengelola event organisasinya.
+
+Check-in officer hanya dapat memindai event yang ditugaskan dan telah disetujui.
+
+Role yang dilarang tidak dapat mengakses check-in meskipun memanipulasi request.
+
+Otorisasi selalu dilakukan di backend.
+
+Frontend guard hanya untuk UX, bukan lapisan keamanan utama.
+
+Jangan mengubah aturan bisnis role tanpa membandingkannya dengan dokumentasi dan ketentuan tugas.
+
+11. P2 — DELIVERABLES DAN KESIAPAN PRESENTASI
+
+Pastikan repository final memiliki:
+
+Dokumentasi setup yang benar.
+
+Dokumentasi arsitektur.
+
+Dokumentasi aturan bisnis.
+
+Dokumentasi database.
+
+Dokumentasi concurrency test.
+
+Instruksi pengujian.
+
+Checklist fitur dan acceptance criteria.
+
+Bukti hasil pengujian yang aktual.
+
+Catatan fitur tambahan.
+
+Catatan perbedaan dari brief.
+
+Panduan demo final.
+
+Buat atau perbarui dokumen khusus presentasi/demo jika memang diperlukan.
+
+Demo harus menunjukkan:
+
+Registrasi mahasiswa.
+
+Distribusi tiket berdasarkan kuota.
+
+Skenario kuota hampir habis.
+
+Simulasi pembayaran dan expiration.
+
+QR check-in oleh petugas yang berwenang.
+
+Penolakan check-in yang tidak sah.
+
+Bukti concurrency 100 request dengan kuota 5.
+
+Hasil akhir database yang konsisten.
+
+Jangan membuat bukti test palsu atau mengarang hasil benchmark.
+
+12. ATURAN IMPLEMENTASI
+
+Sebelum mengubah kode:
+
+Periksa git status.
+
+Periksa perubahan lokal yang belum di-commit.
+
+Jangan menghapus atau menimpa perubahan saya.
+
+Jangan melakukan reset Git.
+
+Jangan melakukan git clean.
+
+Jangan mengubah branch.
+
+Jangan melakukan commit.
+
+Jangan melakukan push.
+
+Jangan melakukan deployment.
+
+Jangan mengubah konfigurasi database lokal tanpa persetujuan.
+
+Pertahankan:
+
+Arsitektur yang sudah dipilih.
+
+Struktur folder.
+
+Fitur yang sudah berfungsi.
+
+UI/UX yang telah disetujui.
+
+Kontrak API yang masih valid.
+
+Aturan bisnis yang telah ditetapkan.
+
+Jangan melakukan redesign besar hanya karena ingin membuat kode terlihat berbeda.
+
+Setiap perubahan harus memiliki alasan teknis dan test yang relevan.
+
+13. STRATEGI PELAKSANAAN
+
+Lakukan revisi dalam fase berikut.
+
+Phase 0 — Baseline dan rencana
+
+Verifikasi branch dan git status.
+
+Identifikasi file yang akan diubah.
+
+Buat daftar temuan yang masih valid.
+
+Susun dependency antarperbaikan.
+
+Jangan mengubah file pada fase ini.
+
+Phase 1 — Integritas kuota dan transaksi
+
+Perbaiki update kapasitas.
+
+Tentukan strategi locking global.
+
+Perbaiki alur registrasi, payment, expiration, dan cancellation jika diperlukan.
+
+Tambahkan test integritas dan race condition.
+
+Jalankan test yang aman.
+
+Phase 2 — Concurrency test yang aman
+
+Amankan database runner.
+
+Hilangkan risiko DROP DATABASE pada database tetap.
+
+Tambahkan barrier/rendezvous.
+
+Perbaiki validasi hasil 100 request/5 kuota.
+
+Dokumentasikan cara menjalankan test secara aman.
+
+Jangan menjalankan test pada database lokal yang belum dipastikan aman.
+
+Phase 3 — Test coverage dan keamanan
+
+Lengkapi edge case backend.
+
+Periksa authorization.
+
+Tambahkan frontend test runner dan test penting.
+
+Jalankan test suite yang aman.
+
+Phase 4 — CI dan dokumentasi
+
+Perbaiki CI.
+
+Sinkronkan seluruh dokumentasi.
+
+Perbarui TASKS dan checklist.
+
+Pastikan klaim sesuai bukti.
+
+Phase 5 — Final verification
+
+Jalankan seluruh validasi yang aman.
+
+Periksa git diff.
+
+Periksa tidak ada perubahan yang tidak relevan.
+
+Buat laporan final.
+
+Jangan commit atau push.
+
+Jangan melompati fase jika fase sebelumnya belum stabil.
+
+14. ACCEPTANCE CRITERIA — SEMUA HARUS TERPENUHI
+
+Revisi dianggap selesai hanya jika:
+
+Semua ketentuan wajib tugas memiliki status Sesuai dan bukti.
+
+Tidak ada temuan P0 yang terbuka.
+
+Update kapasitas dan registrasi tidak menyebabkan overselling.
+
+Strategi locking terdokumentasi dan konsisten dengan implementasi.
+
+Concurrency runner aman dan tidak dapat menghapus database development/production.
+
+Test 100 request/5 kuota dapat dijalankan pada database test terisolasi.
+
+Hasil test membuktikan kuota tidak terlampaui.
+
+Test pembayaran, expiration, pembatalan, dan check-in konkuren tersedia.
+
+Test backend relevan lulus.
+
+Frontend test yang ditambahkan lulus.
+
+Frontend build lulus.
+
+CI memiliki konfigurasi valid dan hasil remote diverifikasi jika akses tersedia.
+
+Dokumentasi tidak memiliki klaim teknis yang bertentangan dengan kode.
+
+Tidak ada fitur wajib yang belum terpenuhi.
+
+Semua penambahan dan perbedaan dari brief terdokumentasi.
+
+Tidak ada database atau file saya yang rusak.
+
+Tidak ada perubahan yang belum dilaporkan.
+
+Tidak ada commit, push, atau deployment yang dilakukan.
+
+Jika suatu kriteria tidak dapat diselesaikan karena keterbatasan akses atau membutuhkan keputusan saya, jangan menutupnya secara palsu. Jelaskan hambatan dan berikan opsi yang paling aman.
+
+15. LAPORAN SETELAH REVISI
+
+Setelah seluruh fase selesai, berikan laporan:
+
+A. Ringkasan perubahan
+
+Apa yang diperbaiki dan mengapa.
+
+B. Daftar file yang berubah
+
+Path file dan fungsi perubahan.
+
+C. Temuan audit yang ditutup
+
+Sebutkan setiap temuan dan bukti penyelesaiannya.
+
+D. Hasil pengujian
+
+Tuliskan command, jumlah test, assertion, build, dan hasil aktual.
+
+Bedakan:
+
+test yang benar-benar dijalankan;
+
+test yang hanya tersedia;
+
+test yang belum dijalankan;
+
+CI lokal dan CI remote.
+
+E. Bukti Hard Problem
+
+Jelaskan hasil concurrency 100 request/5 kuota dan kondisi database akhir.
+
+F. Dokumentasi
+
+Daftar dokumen yang disinkronkan.
+
+G. Ketentuan tugas
+
+Berikan checklist final berdasarkan brief.
+
+H. Penambahan dan perbedaan
+
+Daftar fitur tambahan dan keputusan teknis yang berbeda dari ketentuan dasar.
+
+I. Risiko tersisa
+
+Jika masih ada, jelaskan secara jujur dan objektif.
+
+J. Status final
+
+Gunakan salah satu:
+
+Belum selesai.
+
+Selesai dengan catatan.
+
+Seluruh acceptance criteria terverifikasi.
+
+Jangan menggunakan status “sempurna” atau “100% aman” tanpa bukti yang memadai.
+
+INSTRUKSI MULAI
+
+Mulai dari Phase 0 — Baseline dan Rencana.
+
+Setelah baseline selesai, lanjutkan fase implementasi secara berurutan. Jangan berhenti hanya pada rekomendasi; lakukan revisi kode dan test yang memang diperlukan.
+
+Jika menemukan perubahan lokal yang belum di-commit, pertahankan dan jangan menimpanya.
+
+Jika ada operasi database yang berisiko, hentikan operasi tersebut dan siapkan prosedur test yang aman terlebih dahulu.
+
+Tujuan akhir: CampusEvent menjadi final project yang memenuhi ketentuan tugas, kuat pada aspek rekayasa 30%, memiliki bukti pengujian yang valid, dokumentasi yang sinkron, serta siap dipresentasikan dengan percaya diri dan dapat dipertanggungjawabkan secara teknis.
+
+# 37 PROMPT — PENEGASAN KONSEP AKTOR, ORGANISASI, CIO, DAN PEMBAYARAN CAMPUSEVENT
+
+Saya ingin melakukan penegasan dan penyelarasan konsep sistem CampusEvent berdasarkan keputusan final kelompok.
+
+PENTING: Ini bukan instruksi untuk membangun ulang, merombak, atau melakukan refactoring besar terhadap project. CampusEvent telah dikembangkan melalui beberapa tahap dan memiliki banyak implementasi yang sudah disepakati serta diuji.
+
+Tugas Anda adalah memeriksa apakah konsep berikut sudah sesuai dengan implementasi saat ini, kemudian melakukan penyesuaian yang benar-benar diperlukan secara terbatas dan aman.
+
+1. Konsep Pengguna Final
+
+CampusEvent memiliki tiga jenis pengguna utama:
+
+A. Admin CampusEvent
+
+Admin merupakan pengelola sistem CampusEvent secara keseluruhan.
+
+Tanggung jawab:
+
+Mengelola sistem CampusEvent.
+
+Menambahkan dan mengelola data organisasi.
+
+Menetapkan akun CIO sebagai perwakilan organisasi.
+
+Menghubungkan CIO dengan organisasi yang menjadi tanggung jawabnya.
+
+Mengelola administrasi dan pengawasan sistem sesuai kewenangan Admin yang sudah tersedia.
+
+Tidak perlu membuat Organization Admin sebagai role terpisah apabila fungsi pengelolaan organisasi sudah ditangani oleh Admin CampusEvent dan tidak ada kebutuhan fungsional yang mengharuskannya.
+
+B. CIO (Check-in Officer)
+
+CIO merupakan perwakilan organisasi yang ditetapkan oleh Admin CampusEvent.
+
+CIO bukan akun organisasi. Organisasi merupakan data atau entitas dalam sistem, sedangkan CIO adalah pengguna yang mewakili organisasi tersebut.
+
+Tanggung jawab CIO:
+
+Mengakses organisasi dan event yang menjadi tanggung jawabnya.
+
+Melihat daftar peserta yang mendaftar.
+
+Melihat peserta yang membatalkan pendaftaran.
+
+Melihat status pembayaran peserta.
+
+Melihat rekap dan laporan event.
+
+Melakukan scan QR e-ticket ketika peserta hadir.
+
+Memvalidasi tiket dan mencatat kehadiran peserta.
+
+Melihat rekap peserta yang telah check-in.
+
+Hak akses CIO harus dibatasi berdasarkan organisasi dan event yang ditugaskan. CIO tidak boleh otomatis memiliki akses ke seluruh organisasi atau event.
+
+C. Mahasiswa / User
+
+Mahasiswa tetap menggunakan alur dan fitur yang telah disepakati serta diimplementasikan sebelumnya.
+
+Tidak boleh ada perubahan terhadap alur mahasiswa hanya karena penegasan konsep aktor ini.
+
+Pertahankan fitur existing seperti melihat event, registrasi, pengelolaan pendaftaran, e-ticket, pembayaran, dan fitur lain yang sudah menjadi bagian dari implementasi CampusEvent.
+
+2. Konsep Organisasi
+
+Organisasi tidak perlu memiliki akun login tersendiri.
+
+Alur pengelolaan organisasi:
+
+Admin CampusEvent menambahkan organisasi.
+
+Admin menetapkan akun CIO sebagai perwakilan organisasi.
+
+Sistem menghubungkan CIO dengan organisasi yang ditugaskan.
+
+CIO menjalankan operasional event dan melihat laporan sesuai kewenangannya.
+
+Jika implementasi saat ini sudah memiliki mekanisme organisasi dan penugasan CIO yang sesuai, pertahankan implementasi tersebut.
+
+Jangan menghapus data, role, tabel, atau relasi existing secara langsung. Jika terdapat perbedaan antara konsep ini dan implementasi sebelumnya, lakukan analisis terlebih dahulu dan laporkan dampaknya sebelum mengubah kode atau database.
+
+3. Konsep Pembayaran Event
+
+Event CampusEvent dapat memiliki biaya pendaftaran.
+
+Metode pembayaran yang menjadi konsep sistem:
+
+E-wallet.
+
+Transfer bank.
+
+Pembayaran tunai (cash).
+
+Pembayaran merupakan bagian dari alur registrasi dan pengelolaan tiket yang sudah ada.
+
+Ketentuan:
+
+Pertahankan mekanisme reservasi, batas waktu reservasi, kuota, transaksi database, dan pengamanan concurrency yang sudah diimplementasikan.
+
+Jangan mengubah alur registrasi mahasiswa yang telah disepakati.
+
+Jangan mengubah sistem pembayaran menjadi payment gateway sungguhan apabila implementasi saat ini masih berupa simulasi.
+
+Jangan mengklaim bahwa pembayaran e-wallet atau bank sudah terintegrasi secara real-time jika kode belum mendukungnya.
+
+Untuk pembayaran cash, periksa terlebih dahulu bagaimana status pembayaran dan pencatatan transaksi saat ini dirancang.
+
+CIO dapat melihat rekap status pembayaran peserta sesuai hak aksesnya.
+
+Jangan menambahkan fitur pembayaran baru atau mengubah mekanisme pembayaran secara luas tanpa menemukan kebutuhan yang jelas dan melaporkannya terlebih dahulu.
+
+Jika metode pembayaran yang disebutkan belum sepenuhnya didukung implementasi, dokumentasikan perbedaannya dan berikan rekomendasi perubahan minimal. Jangan langsung melakukan perubahan besar.
+
+4. Aturan Perlindungan Implementasi Existing
+
+WAJIB mematuhi aturan berikut:
+
+Jangan membangun ulang CampusEvent dari awal.
+
+Jangan mengganti framework, teknologi, arsitektur, database, atau sistem autentikasi.
+
+Jangan mengubah UI/UX, layout, warna, navigasi, atau desain yang sudah disepakati.
+
+Jangan menghapus fitur existing.
+
+Jangan mengubah alur mahasiswa yang sudah fixed.
+
+Jangan mengubah mekanisme concurrency, reservasi, kuota, pembayaran, dan e-ticket yang sudah benar.
+
+Jangan melakukan refactoring besar hanya untuk menyesuaikan penamaan role.
+
+Jangan menghapus atau mengganti Organization Admin secara langsung sebelum memeriksa penggunaan role tersebut di seluruh sistem.
+
+Jangan mengubah migration yang sudah pernah dijalankan secara sembarangan.
+
+Jangan menjalankan migration destruktif, migrate:fresh, database reset, atau perintah yang berpotensi menghapus data.
+
+Jangan melakukan commit, push, atau deployment.
+
+5. Tahapan Pengerjaan
+
+Tahap 1 — Pemeriksaan
+
+Periksa implementasi existing, termasuk:
+
+Role dan permission.
+
+Relasi organisasi dengan CIO.
+
+Pengelolaan event.
+
+Laporan peserta dan pembayaran.
+
+QR check-in.
+
+Metode pembayaran.
+
+Dokumentasi aktor dan use case.
+
+Jangan mengubah file pada tahap pemeriksaan.
+
+Tahap 2 — Analisis Perbedaan
+
+Buat laporan yang menjelaskan:
+
+Bagian yang sudah sesuai dengan konsep final.
+
+Bagian yang belum sesuai.
+
+File atau modul yang terdampak.
+
+Apakah perubahan benar-benar diperlukan.
+
+Risiko terhadap fitur existing.
+
+Tahap 3 — Penyesuaian Terbatas
+
+Jika terdapat ketidaksesuaian yang jelas, lakukan perubahan minimal dan terarah.
+
+Prioritaskan penyelarasan dokumentasi, role description, use case, dan permission yang memang diperlukan.
+
+Jika perubahan kode berpotensi memengaruhi fitur utama atau database, berhenti terlebih dahulu dan minta persetujuan sebelum melanjutkan.
+
+Tahap 4 — Verifikasi
+
+Setelah perubahan:
+
+Jalankan pengujian yang relevan.
+
+Pastikan mahasiswa tetap menggunakan alur yang sama.
+
+Pastikan CIO hanya dapat mengakses organisasi dan event yang ditugaskan.
+
+Pastikan rekap pendaftaran, pembatalan, pembayaran, dan check-in tetap berfungsi.
+
+Pastikan mekanisme kuota dan concurrency tidak terganggu.
+
+Periksa git diff untuk memastikan tidak ada perubahan yang tidak relevan.
+
+6. Format Laporan Akhir
+
+Laporkan hasil dengan format:
+
+Konsep final yang telah dipahami.
+
+Bagian implementasi yang sudah sesuai.
+
+Bagian yang perlu disesuaikan.
+
+File yang diubah beserta alasannya.
+
+Fitur existing yang dipastikan tetap dipertahankan.
+
+Hasil pengujian.
+
+Temuan yang belum dapat diselesaikan.
+
+Prinsip utama: CampusEvent yang sudah dibangun tetap menjadi fondasi. Penegasan konsep ini hanya untuk memastikan implementasi dan dokumentasi konsisten dengan keputusan kelompok, bukan untuk mengubah seluruh sistem.
+
+# 38 - 

@@ -149,13 +149,34 @@ php tests/Concurrency/run.php          # 100 registrations for 5 tickets (paid a
 php tests/Concurrency/run_payment.php  # concurrent confirmations of one payment
 php tests/Concurrency/run_checkin.php  # concurrent scans of one QR token
 php tests/Concurrency/run_expiry.php   # concurrent reservation expiration
+php tests/Concurrency/run_capacity.php # concurrent registrations vs. capacity updates
 ```
 
-Tests use the `campusevent_test` MySQL database. The database name and connection
-are set in `backend/phpunit.xml`; host, port, username, and password are read from
-your local environment or CI workflow. CI uses a run-scoped password for its
-disposable MySQL service; no production database credentials are committed.
-Set `DB_HOST`, `DB_PORT`, `DB_USERNAME`, and `DB_PASSWORD` before running the suite.
+Each runner creates its own uniquely named temporary database
+(`campusevent_test_<Ymd_His>_<12 hex>`), applies migrations there, uses a file barrier to
+release all worker processes at once, and drops only the database it created. The runner
+refuses non-`campusevent_test_*` names, refuses non-loopback hosts except the `mysql`
+CI service alias, requires `APP_ENV` to be `local`, `testing`, or `ci`, and never runs
+`DROP DATABASE IF EXISTS`. The development database is not modified. See `docs/HARD_PROBLEM.md` for the measured evidence.
+
+The backend PHPUnit suite uses the fixed `campusevent_test` database configured in
+`backend/phpunit.xml`. The database name and connection are set there; host, port,
+username, and password are read from your local environment or the CI workflow. CI uses
+a run-scoped password for its disposable MySQL service; no production database
+credentials are committed. Set `DB_HOST`, `DB_PORT`, `DB_USERNAME`, and `DB_PASSWORD`
+before running the suite.
+
+### Frontend tests
+
+```sh
+cd frontend
+npm test          # Vitest + Vue Test Utils, single run
+npm run test:watch
+```
+
+The suite covers utility formatting/categories, the auth store, countdown behaviour,
+router guards, and the event detail, payment, ticket, and check-in views. It runs under
+`jsdom` as configured in `frontend/vite.config.js`.
 
 ### Frontend build
 
@@ -163,9 +184,6 @@ Set `DB_HOST`, `DB_PORT`, `DB_USERNAME`, and `DB_PASSWORD` before running the su
 cd frontend
 npm run build
 ```
-
-There is no frontend unit/e2e test runner configured in `package.json` yet. The
-build is the current automated frontend check.
 
 ## Dependency audit
 
@@ -185,7 +203,7 @@ request:
 
 - backend: Composer install, dependency audit, and `php artisan test` against a
   MySQL 8 service;
-- frontend: `npm ci` and `npm run build`.
+- frontend: `npm ci --legacy-peer-deps`, `npm test`, and `npm run build`.
 
 The workflow is configuration only; it has not been executed by this audit.
 Confirm the first run in GitHub Actions before treating it as evidence.

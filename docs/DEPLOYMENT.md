@@ -113,9 +113,13 @@ Notes:
 2. Run `php artisan migrate --force` as part of the release, not ad hoc.
 3. Review migrations for destructive operations; Laravel rollback does not
    restore deleted data.
-4. Confirm the `campusevent_test` database is separate from production and is
+4. Inventory CHECK constraints require MySQL 8.0.16+ (verified on 8.0.30).
+   Before deploying, verify no existing `events` row violates
+   `capacity >= 1`, `reserved_count >= 0`, `sold_count >= 0`, or
+   `reserved_count + sold_count <= capacity`; the migration will fail if one does.
+5. Confirm the `campusevent_test` database is separate from production and is
    never targeted by production commands.
-5. Run `php artisan config:cache`, `route:cache`, and `view:cache` only after
+6. Run `php artisan config:cache`, `route:cache`, and `view:cache` only after
    environment values are final; clear them when values change.
 
 ## 7. Scheduler and queue

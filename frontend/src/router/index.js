@@ -162,6 +162,12 @@ const router = createRouter({
       component: () => import('@/views/reports/ReportView.vue'),
       meta: { requiresAuth: true, roles: ['SUPER_ADMIN', 'ORGANIZATION_ADMIN'] },
     },
+    {
+      path: '/officer/reports/events/:id',
+      name: 'officer-event-report',
+      component: () => import('@/views/reports/ReportView.vue'),
+      meta: { requiresAuth: true, roles: ['CHECK_IN_OFFICER'], layout: 'officer' },
+    },
   ],
 })
 

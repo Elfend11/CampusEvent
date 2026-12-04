@@ -15,6 +15,7 @@ use App\Models\Event;
 use App\Models\Organization;
 use App\Models\OrganizationCheckInOfficer;
 use App\Models\User;
+use App\Services\EventService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -101,35 +102,34 @@ class EventController extends Controller
         ]);
     }
 
-    public function update(UpdateEventRequest $request, Event $event): JsonResponse
-    {
+    public function update(
+        UpdateEventRequest $request,
+        Event $event,
+        EventService $events,
+    ): JsonResponse {
         $this->authorize('update', $event);
 
-        $event->update($request->validated());
+        $updated = $events->update($event, $request->validated());
 
         return response()->json([
-            'data' => new EventResource($event->load('organization')),
+            'data' => new EventResource($updated->load('organization')),
         ]);
     }
 
-    public function updateStatus(UpdateEventStatusRequest $request, Event $event): JsonResponse
-    {
+    public function updateStatus(
+        UpdateEventStatusRequest $request,
+        Event $event,
+        EventService $events,
+    ): JsonResponse {
         $this->authorize('update', $event);
 
-        $target = EventStatus::from($request->validated('status'));
-
-        if ($event->status !== $target) {
-            if (! $event->status->canTransitionTo($target)) {
-                return response()->json([
-                    'message' => "Status event tidak dapat diubah dari {$event->status->value} ke {$target->value}.",
-                ], 422);
-            }
-
-            $event->update(['status' => $target]);
-        }
+        $updated = $events->updateStatus(
+            $event,
+            EventStatus::from($request->validated('status')),
+        );
 
         return response()->json([
-            'data' => new EventResource($event->load('organization')),
+            'data' => new EventResource($updated->load('organization')),
         ]);
     }
 

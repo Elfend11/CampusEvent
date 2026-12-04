@@ -1318,7 +1318,9 @@ Gunakan status berikut untuk memantau perkembangan:
   - `php tests/Concurrency/run_payment.php` (10 concurrent confirmations, 1 ticket)
   - `php tests/Concurrency/run_checkin.php` (20 concurrent scans, 1 attendance)
   - `php tests/Concurrency/run_expiry.php` (10 concurrent expiration processes, 1 release each)
-- Full backend suite: 122 tests, 628 assertions (snapshot historis). Verifikasi terbaru 2026-12-02: 140 tests, 737 assertions pada MySQL InnoDB.
+  - `php tests/Concurrency/run_capacity.php` (concurrent registrations vs. capacity updates)
+- Full backend suite: 122 tests, 628 assertions (snapshot historis Tahap 11). Verifikasi terbaru 2026-12-04 setelah audit: **180 tests, 994 assertions** pada MySQL InnoDB.
+- Frontend tests: **36 tests** di 9 file melalui `npm test` (Vitest + Vue Test Utils).
 - Frontend production build: `npm run build` successful.
 
 ### Final Review Fixes
@@ -1353,7 +1355,7 @@ Bukti pengujian:
 - `php artisan test --filter=EmailVerificationTest` — 14 tests, 99 assertions.
 - `php artisan test --filter=AuthenticationTest` — 10 tests, 42 assertions.
 - `php artisan test --filter=EventManagementTest` — 19 tests, 55 assertions.
-- Full backend suite — 137 tests, 727 assertions.
+- Full backend suite — 137 tests, 727 assertions (snapshot saat Tahap 1). Verifikasi terbaru 2026-12-04: 180 tests, 994 assertions.
 - Frontend production build — `npm run build` berhasil.
 
 Migration baru:
@@ -1413,6 +1415,32 @@ Status: **AWAITING USER REVIEW**. Tidak ada perubahan requirement bisnis, alur r
 - [ ] Menetapkan lisensi proyek dan kebijakan privasi/retensi data (keputusan pemilik data).
 
 Bukti pengujian tindak lanjut: `composer audit` tanpa advisory, seluruh backend test lulus, dan `npm run build` lulus (angka aktual dicatat pada laporan sesi/`docs/PORTFOLIO.md`).
+
+---
+
+### Tahap 4 — Audit Revisi 4 Desember 2026
+
+Status: **SELESAI DENGAN CATATAN**. Tidak ada perubahan requirement atau aturan bisnis; perubahan berfokus pada penutupan temuan P0/P1 audit.
+
+- [x] Capacity update memakai transaksi dan lock baris event; kapasitas baru ditolak jika di bawah `reserved_count + sold_count`.
+- [x] Urutan locking global disatukan: `events` → `registrations` → `payments` → `tickets` → `attendances`; check-in hanya mengunci `tickets`/`attendances`.
+- [x] Invariant `reserved_count + sold_count <= capacity` ditegakkan di database melalui CHECK constraint MySQL (plus `capacity >= 1` dan counter non-negatif).
+- [x] Runner concurrency memakai database unik `campusevent_test_<Ymd_His>_<hex>`, allowlist nama, loopback-only, guard `APP_ENV`, barrier file, dan hanya menghapus database yang dibuatnya.
+- [x] Menambahkan `run_capacity.php` untuk membuktikan race capacity vs. registrasi.
+- [x] Menambahkan edge-case test integrasi pembatalan, registrasi ulang, tiket `VOID`, dan status event terminal.
+- [x] Menambahkan Vitest + Vue Test Utils (9 file, 36 test) dan script `test`/`test:watch`.
+- [x] CI menjalankan backend test + Composer audit dan frontend `npm test` + `npm run build`.
+- [x] Menyinkronkan `ARCHITECTURE.md`, `RULES.md`, `HARD_PROBLEM.md`, `TASKS.md`, `README.md`, dan `ui-ux-checkpoint.md`.
+- [ ] Workflow CI pertama kali di GitHub Actions belum dijalankan pada sesi ini.
+- [ ] `npm audit` penuh masih melaporkan 5 kerentanan moderate pada dependency development; `npm audit --omit=dev` bersih.
+
+Bukti verifikasi 2026-12-04:
+
+- `php artisan test --compact` — **180 tests, 994 assertions lulus**.
+- `npm test` — **36 tests lulus** di 9 file.
+- `npm run build` — berhasil.
+- `composer audit` — 0 advisory.
+- Runner concurrency: `run.php`, `run_payment.php`, `run_expiry.php`, `run_checkin.php`, dan `run_capacity.php` semuanya PASS pada MySQL 8.0.30 InnoDB; tidak ada database `campusevent_test_*` yang tersisa dan database development tidak disentuh.
 
 ---
 
