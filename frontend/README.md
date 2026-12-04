@@ -63,16 +63,20 @@ to Laravel. See [`../docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md).
 
 ## Testing and checks
 
-There is currently no frontend unit or end-to-end test runner in
-`package.json`. The automated check is the production build:
+The frontend uses Vitest with Vue Test Utils and jsdom. Tests live next to the
+code as `*.test.js` under `src/`.
 
 ```sh
+npm test          # single run
+npm run test:watch
 npm run build
 ```
 
-API behaviour, authorization, reservation, payment, ticket, and check-in flows
-are covered by the backend PHPUnit suite. Do not claim automated UI coverage
-until a runner and tests are added.
+The 36 tests cover formatting/category utilities, the auth store, router guards,
+the countdown component, and the event detail, payment, ticket, and check-in
+views. API behaviour, authorization, reservation, payment, ticket, and check-in
+flows are also covered by the backend PHPUnit suite. Full browser end-to-end
+automation is not configured.
 
 ## Environment notes
 

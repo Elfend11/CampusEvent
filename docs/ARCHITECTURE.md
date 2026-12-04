@@ -346,6 +346,7 @@ Catatan: Diagram merupakan rancangan konseptual. Implementasi final harus memper
 - `reserved_count + sold_count` tidak boleh melebihi `capacity`.
 - `location` dan `category` wajib terisi untuk setiap event.
 - Perubahan `capacity` tidak boleh membuat `reserved_count + sold_count` melebihi kapasitas baru.
+- Sejak 2026-12-04, aturan `capacity >= 1`, counter non-negatif, dan `reserved_count + sold_count <= capacity` ditegakkan juga sebagai CHECK constraint MySQL (migration `2026_12_04_000001_add_inventory_check_constraints_to_events.php`). Perubahan kapasitas dilakukan di `EventService` dengan transaksi dan lock baris event.
 
 ### Registrations
 
@@ -693,6 +694,8 @@ Pembatalan mandiri oleh mahasiswa tidak termasuk cakupan versi 1. Endpoint pemba
 
 Endpoint dapat disesuaikan selama implementasi dengan tetap mempertahankan fungsi dan batas aksesnya.
 
+Laporan event dan kehadiran dapat diakses oleh Super Admin, Admin Organisasi untuk event organisasinya, serta Petugas Check-in dengan penugasan organisasi berstatus disetujui dan penugasan pada event tersebut. Jika akses hanya diberikan melalui penugasan CIO (tanpa hak Super Admin atau Admin Organisasi terhadap event), respons hanya memuat nama peserta dan kode tiket; email peserta tidak disertakan maupun digunakan sebagai kriteria pencarian. Akun CIO tanpa role pengelola tidak dapat mengakses dashboard laporan umum.
+
 ## 7.3 Email Verification Flow
 
 Registrasi mandiri melalui `POST /auth/register` tidak membuat sesi autentikasi.
@@ -824,37 +827,44 @@ Waktu kedaluwarsa disimpan pada kolom `registrations.expires_at`. Event gratis t
 
 ## 9.5 Payment Confirmation
 
+Seluruh alur yang mengubah inventori memakai satu urutan locking global:
+**`events` → `registrations` → `payments` → `tickets` → `attendances`**. Foreign key
+`event_id` dibaca sebelum lock agar baris event dapat dikunci lebih dulu.
+
 ```text
 BEGIN TRANSACTION
 
-1. Lock registration row.
+1. Read the registration's event_id and lock the event inventory row.
 
-2. Verify registration status is PENDING.
+2. Lock the registration row.
 
-3. Verify current time is before expires_at.
+3. Verify registration status is PENDING.
 
-4. Verify the payment record belongs to the registration and is not already PAID.
+4. Verify current time is before expires_at.
 
-5. Validate payment simulation result.
+5. Lock the payment row and verify it belongs to the registration.
 
-6. Lock event inventory row.
+6. If the payment is already PAID, lock the existing ticket and return it
+   without issuing a new one (idempotent).
 
-7. Update payment status to PAID.
+7. Validate payment simulation result.
 
-8. Change registration status to CONFIRMED.
+8. Update payment status to PAID.
 
-9. Decrease reserved_count by 1.
+9. Change registration status to CONFIRMED.
 
-10. Increase sold_count by 1.
+10. Decrease reserved_count by 1.
 
-11. Generate digital ticket.
+11. Increase sold_count by 1.
 
-12. COMMIT TRANSACTION.
+12. Generate digital ticket (or reactivate a VOID ticket).
+
+13. COMMIT TRANSACTION.
 ```
 
 Jika salah satu operasi gagal, seluruh perubahan harus di-rollback.
 
-Jika pembayaran sudah berstatus `PAID`, transaksi tidak diulang dan sistem mengembalikan tiket yang sudah ada tanpa menerbitkan tiket baru.
+Jika pembayaran sudah berstatus `PAID`, transaksi tidak diulang dan sistem mengembalikan tiket yang sudah ada tanpa menerbitkan tiket baru. Respons dibangun dari baris yang sudah dikunci di transaksi tersebut, bukan dari `fresh()`, agar snapshot `REPEATABLE READ` tidak menghasilkan data tiket yang basi pada request idempoten yang bersamaan.
 
 ## 9.6 Reservation Expiration
 
@@ -863,13 +873,13 @@ Laravel Scheduler menjalankan proses pemeriksaan reservasi yang telah kedaluwars
 ```text
 BEGIN TRANSACTION
 
-1. Find expired PENDING registrations.
+1. Find expired PENDING registrations and read their event_id.
 
-2. Lock the selected registration.
+2. Lock the event inventory row.
 
-3. Recheck registration status and expiration time.
+3. Lock the selected registration.
 
-4. Lock associated event inventory.
+4. Recheck registration status and expiration time.
 
 5. Update registration status to EXPIRED.
 
@@ -880,7 +890,7 @@ BEGIN TRANSACTION
 
 Proses ini harus idempotent agar satu reservasi tidak mengembalikan kuota lebih dari satu kali.
 
-Jika proses pembayaran dan expiration berjalan bersamaan, keduanya harus menggunakan urutan locking yang konsisten dan memeriksa ulang status reservasi sebelum melakukan perubahan.
+Jika proses pembayaran dan expiration berjalan bersamaan, keduanya memakai urutan locking global yang sama (`events` lebih dulu, lalu `registrations`) dan memeriksa ulang status reservasi sebelum melakukan perubahan.
 
 ## 9.7 Administrative Cancellation
 
@@ -889,31 +899,32 @@ Pembatalan mandiri oleh mahasiswa tidak termasuk cakupan versi 1. Pembatalan han
 ```text
 BEGIN TRANSACTION
 
-1. Lock registration row.
+1. Read the registration's event_id and lock the event inventory row.
 
-2. Recheck registration status is PENDING or CONFIRMED.
+2. Lock the registration row.
 
-3. If status is PENDING:
+3. Recheck registration status is PENDING or CONFIRMED.
+
+4. If status is PENDING:
       Set registration status to CANCELLED.
-      Lock event inventory row.
       Decrease reserved_count by 1.
 
-4. If status is CONFIRMED:
+5. If status is CONFIRMED:
       Set registration status to CANCELLED.
-      Set related ticket status to VOID.
-      Lock event inventory row.
       Decrease sold_count by 1.
+      Lock the ticket row and set ticket status to VOID.
 
-5. COMMIT TRANSACTION.
+6. COMMIT TRANSACTION.
 ```
 
 Aturan pembatalan administratif:
 
 1. Kuota hanya boleh dilepas satu kali.
 2. Registrasi yang sudah `EXPIRED` atau `CANCELLED` tidak boleh dilepas kembali.
-3. Urutan locking konsisten: registration terlebih dahulu, kemudian event inventory.
+3. Urutan locking konsisten: event inventory terlebih dahulu, kemudian registration, payment, dan ticket.
 4. Proses harus transactional dan idempotent.
 5. Pembatalan tidak boleh menghasilkan kuota negatif.
+6. Registrasi ulang setelah pembatalan administratif memakai baris registrasi yang sama dan mengaktifkan kembali tiket `VOID` dengan token baru (token lama tidak berlaku) alih-alih meninggalkan tiket yang tidak dapat dipakai.
 
 ---
 
@@ -953,7 +964,7 @@ Perilaku idempotent yang wajib:
 
 Sistem harus:
 
-- Menggunakan urutan locking yang konsisten.
+- Menggunakan satu urutan locking global: `events` → `registrations` → `payments` → `tickets` → `attendances` (check-in hanya `tickets`/`attendances`).
 - Menjaga transaksi tetap singkat.
 - Menghindari operasi eksternal di dalam transaksi.
 - Menangani deadlock dengan retry terbatas.

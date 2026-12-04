@@ -46,13 +46,19 @@ class ReportService
     /**
      * @return array<string, mixed>
      */
-    public function eventReport(Event $event, array $filters = []): array
+    public function eventReport(
+        Event $event,
+        array $filters = [],
+        bool $includeParticipantEmail = false,
+    ): array
     {
         $event->load('organization');
 
         $query = Registration::query()
             ->where('event_id', $event->id)
-            ->with(['user', 'payment', 'ticket.attendance'])
+            ->with($includeParticipantEmail
+                ? ['user', 'payment', 'ticket.attendance']
+                : ['user:id,name', 'payment', 'ticket.attendance'])
             ->latest()
             ->latest('id');
 
@@ -63,10 +69,13 @@ class ReportService
         if (! empty($filters['search'])) {
             $search = $filters['search'];
 
-            $query->where(function ($query) use ($search) {
-                $query->whereHas('user', function ($query) use ($search) {
-                    $query->where('name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
+            $query->where(function ($query) use ($search, $includeParticipantEmail) {
+                $query->whereHas('user', function ($query) use ($search, $includeParticipantEmail) {
+                    $query->where('name', 'like', "%{$search}%");
+
+                    if ($includeParticipantEmail) {
+                        $query->orWhere('email', 'like', "%{$search}%");
+                    }
                 })->orWhereHas('ticket', function ($query) use ($search) {
                     $query->where('ticket_code', 'like', "%{$search}%");
                 });
@@ -74,11 +83,21 @@ class ReportService
         }
 
         $registrations = $query->paginate($filters['per_page'] ?? 20);
+        $registrationData = RegistrationResource::collection($registrations)->resolve();
+
+        if (! $includeParticipantEmail) {
+            foreach ($registrationData as &$registration) {
+                if (isset($registration['user']) && is_array($registration['user'])) {
+                    unset($registration['user']['email']);
+                }
+            }
+            unset($registration);
+        }
 
         return [
             'event' => (new EventResource($event))->resolve(),
             'summary' => $this->eventSummary($event),
-            'registrations' => RegistrationResource::collection($registrations)->resolve(),
+            'registrations' => $registrationData,
             'meta' => $this->paginationMeta($registrations),
         ];
     }
@@ -86,7 +105,11 @@ class ReportService
     /**
      * @return array<string, mixed>
      */
-    public function attendanceReport(Event $event, array $filters = []): array
+    public function attendanceReport(
+        Event $event,
+        array $filters = [],
+        bool $includeParticipantEmail = false,
+    ): array
     {
         $event->load('organization');
 
@@ -95,16 +118,21 @@ class ReportService
                 'ticket.registration',
                 fn ($query) => $query->where('event_id', $event->id),
             )
-            ->with(['officer', 'ticket.registration.user'])
+            ->with($includeParticipantEmail
+                ? ['officer', 'ticket.registration.user']
+                : ['officer', 'ticket.registration.user:id,name'])
             ->latest('checked_in_at');
 
         if (! empty($filters['search'])) {
             $search = $filters['search'];
 
-            $query->where(function ($query) use ($search) {
-                $query->whereHas('ticket.registration.user', function ($query) use ($search) {
-                    $query->where('name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
+            $query->where(function ($query) use ($search, $includeParticipantEmail) {
+                $query->whereHas('ticket.registration.user', function ($query) use ($search, $includeParticipantEmail) {
+                    $query->where('name', 'like', "%{$search}%");
+
+                    if ($includeParticipantEmail) {
+                        $query->orWhere('email', 'like', "%{$search}%");
+                    }
                 })->orWhereHas('ticket', function ($query) use ($search) {
                     $query->where('ticket_code', 'like', "%{$search}%");
                 });
@@ -116,24 +144,33 @@ class ReportService
         return [
             'event' => (new EventResource($event))->resolve(),
             'summary' => $this->eventSummary($event),
-            'attendances' => $attendances->through(fn (Attendance $attendance) => [
-                'id' => $attendance->id,
-                'checked_in_at' => $attendance->checked_in_at?->toIso8601String(),
-                'officer' => $attendance->officer ? [
-                    'id' => $attendance->officer->id,
-                    'name' => $attendance->officer->name,
-                ] : null,
-                'ticket' => [
-                    'id' => $attendance->ticket->id,
-                    'ticket_code' => $attendance->ticket->ticket_code,
-                    'status' => $attendance->ticket->status->value,
-                    'owner' => [
+            'attendances' => $attendances->through(
+                function (Attendance $attendance) use ($includeParticipantEmail) {
+                    $owner = [
                         'id' => $attendance->ticket->registration->user->id,
                         'name' => $attendance->ticket->registration->user->name,
-                        'email' => $attendance->ticket->registration->user->email,
-                    ],
-                ],
-            ])->items(),
+                    ];
+
+                    if ($includeParticipantEmail) {
+                        $owner['email'] = $attendance->ticket->registration->user->email;
+                    }
+
+                    return [
+                        'id' => $attendance->id,
+                        'checked_in_at' => $attendance->checked_in_at?->toIso8601String(),
+                        'officer' => $attendance->officer ? [
+                            'id' => $attendance->officer->id,
+                            'name' => $attendance->officer->name,
+                        ] : null,
+                        'ticket' => [
+                            'id' => $attendance->ticket->id,
+                            'ticket_code' => $attendance->ticket->ticket_code,
+                            'status' => $attendance->ticket->status->value,
+                            'owner' => $owner,
+                        ],
+                    ];
+                },
+            )->items(),
             'meta' => $this->paginationMeta($attendances),
         ];
     }

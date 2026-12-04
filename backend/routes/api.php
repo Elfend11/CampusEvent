@@ -55,7 +55,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/reports/dashboard', [ReportController::class, 'dashboard'])
             ->middleware('role:SUPER_ADMIN,ORGANIZATION_ADMIN,STUDENT');
 
-        Route::middleware('role:SUPER_ADMIN,ORGANIZATION_ADMIN')->group(function () {
+        Route::middleware('role:SUPER_ADMIN,ORGANIZATION_ADMIN,CHECK_IN_OFFICER')->group(function () {
             Route::get('/reports/events/{event}', [ReportController::class, 'event']);
             Route::get('/reports/attendance/{event}', [ReportController::class, 'attendance']);
         });

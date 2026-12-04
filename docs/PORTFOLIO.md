@@ -40,16 +40,17 @@ Prinsip proses dosen (cara memakai AI, approval, review, dan pengukuran trade-of
 
 | Pemeriksaan | Hasil |
 |---|---|
-| `php artisan test` di `backend/` | **140 tests, 737 assertions lulus** |
-| `npm run build` di `frontend/` | Lulus; Vite mentransformasi 179 modul |
+| `php artisan test` di `backend/` | **Snapshot audit:** 140 tests, 737 assertions lulus. **Tindak lanjut 2026-12-04:** 180 tests, 994 assertions lulus |
+| `npm test` di `frontend/` | **Tindak lanjut 2026-12-04:** 36 tests lulus di 9 file (Vitest + Vue Test Utils) |
+| `npm run build` di `frontend/` | Lulus; Vite mentransformasi 416 modul |
 | `composer audit --no-interaction` | Snapshot: 5 advisory pada 3 dependency terkunci. Tindak lanjut 2026-12-02: **0 advisory** setelah patch Symfony 7.4.24+ |
-| `npm audit` | 0 vulnerability pada dependency yang diaudit |
+| `npm audit` | 0 vulnerability pada dependency production (`--omit=dev`); 5 moderate pada dependency development |
 
-Suite backend mencakup feature/integration test untuk auth, OTP, role, privacy response, kepemilikan data, registration, payment, check-in, laporan, dan rollback. Unit suite saat ini sangat tipis (termasuk `ExampleTest`); frontend tidak memiliki test runner/unit/e2e script di `package.json`.
+Suite backend mencakup feature/integration test untuk auth, OTP, role, privacy response, kepemilikan data, registration, payment, check-in, laporan, dan rollback. Tindak lanjut 2026-12-04 menambahkan test invariant inventori, edge case pembatalan/registrasi ulang, serta Vitest + Vue Test Utils untuk utility, store, router guard, dan view utama frontend (36 test).
 
 [HARD_PROBLEM.md](./HARD_PROBLEM.md) dan `backend/tests/Concurrency/` mencatat pengujian proses konkuren MySQL/InnoDB, termasuk 100 permintaan untuk 5 tiket dan test idempotency. Tes proses konkuren **tidak dijalankan ulang pada audit ini**; hasil tersebut dikutip sebagai evidence terdokumentasi, bukan hasil baru.
 
-**Rekomendasi snapshot:** tambahkan CI yang menjalankan backend suite, build frontend, dependency audit, dan—pada job terkontrol dengan MySQL—uji konkurensi. **Tindak lanjut 2026-12-02:** workflow dasar (backend test + audit, frontend build) sudah ditambahkan di `.github/workflows/ci.yml`; uji konkurensi belum dimasukkan ke CI dan workflow belum dijalankan. Test UI/e2e tetap rekomendasi karena belum ada runner.
+**Rekomendasi snapshot:** tambahkan CI yang menjalankan backend suite, build frontend, dependency audit, dan—pada job terkontrol dengan MySQL—uji konkurensi. **Tindak lanjut 2026-12-02:** workflow dasar (backend test + audit, frontend build) sudah ditambahkan di `.github/workflows/ci.yml`. **Tindak lanjut 2026-12-04:** workflow juga menjalankan `npm test`; uji konkurensi tetap tidak dimasukkan ke CI dan workflow belum dijalankan di GitHub Actions.
 
 ## 5. Keamanan, privasi, dependency, dan lisensi
 
@@ -74,7 +75,7 @@ Dokumen inti cukup kuat untuk memahami intent, data flow, role, aturan transaksi
 Ada beberapa gap pemeliharaan dokumentasi:
 
 - `backend/README.md` dan `frontend/README.md` masih README scaffold/template pada snapshot. Tindak lanjut 2026-12-02: keduanya sudah diganti dengan panduan setup, environment, database, test, dan build yang sesuai repository.
-- `TASKS.md` menyimpan angka test historis berbeda. Tindak lanjut 2026-12-02: angka Phase 11 diberi label snapshot historis dan angka terbaru (140 tests, 737 assertions) dicatat bertanggal; Tahap 2 kini merujuk `docs/ui-ux-checkpoint.md` untuk verifikasi UI berotorisasi. Status “awaiting review” tetap valid karena persetujuan manusia belum diberikan.
+- `TASKS.md` menyimpan angka test historis berbeda. Tindak lanjut 2026-12-02: angka Phase 11 diberi label snapshot historis dan angka saat itu (140 tests, 737 assertions) dicatat bertanggal; Tahap 2 kini merujuk `docs/ui-ux-checkpoint.md` untuk verifikasi UI berotorisasi. Status “awaiting review” tetap valid karena persetujuan manusia belum diberikan. Angka terbaru 2026-12-04 ada di §11.
 - `docs/prompt.md` adalah arsip prompt panjang, bukan sumber status engineering yang ideal; hindari menyalin status terkini ke banyak dokumen.
 - README dan arsitektur cukup untuk development lokal. Tindak lanjut 2026-12-02 menambahkan [`DEPLOYMENT.md`](./DEPLOYMENT.md) sebagai checklist operasional; dokumen itu belum dibuktikan melalui deployment nyata.
 
@@ -89,7 +90,7 @@ Technical debt yang terlihat dan proporsional untuk ditangani:
 1. **Selesai 2026-12-02.** Triage dan patch Composer advisories, lalu validasi regression dengan `composer audit` dan seluruh backend test.
 2. **Selesai 2026-12-02.** Samakan PHP support claim (`^8.2`), Composer constraint, dokumentasi, dan versi runtime yang diverifikasi (PHP 8.5.5).
 3. **Dibuat 2026-12-02, belum dijalankan.** CI minimum untuk backend test/audit dan frontend build ada di `.github/workflows/ci.yml`; hasil pertama di GitHub Actions belum tersedia.
-4. **Rekomendasi, belum dikerjakan.** Tambahkan test/lint frontend terpilih untuk alur autentikasi, role navigation, registration, dan check-in. Saat ini belum ada test runner frontend.
+4. **Selesai 2026-12-04.** Test frontend terpilih ditambahkan dengan Vitest + Vue Test Utils untuk utility, auth store, router guard, dan alur event/payment/ticket/check-in. Test e2e browser penuh tetap rekomendasi.
 5. **Rekomendasi, keputusan pemilik data.** Tetapkan license dan privacy/retention policy.
 6. **Selesai 2026-12-02.** Ganti README scaffold dengan panduan project-specific dan selaraskan status TASKS/checkpoint/PORTFOLIO.
 
@@ -101,7 +102,7 @@ Repository tidak mencatat jam kerja, biaya token/tooling, atau baseline produkti
 
 ## 9. Kesimpulan
 
-CampusEvent memiliki spesifikasi dan pemisahan modul yang memberi dasar engineering cukup baik, test backend yang substantif, serta bukti concurrency terdokumentasi. Penggunaan AI dibatasi secara tertulis, tetapi tanggung jawab dan pemahaman manusia tidak dapat disimpulkan dari artefak AI saja. Setelah tindak lanjut 2026-12-02, dependency security, konsistensi PHP, README onboarding, dan CI dasar sudah ditangani; yang masih terbuka adalah verifikasi CI pertama, frontend test runner, license/privacy, screenshot acuan UI, dan deployment production yang benar-benar dijalankan. Temuan ini adalah rekomendasi proses dan kesiapan; bukan perubahan requirement aplikasi.
+CampusEvent memiliki spesifikasi dan pemisahan modul yang memberi dasar engineering cukup baik, test backend yang substantif, serta bukti concurrency terdokumentasi. Penggunaan AI dibatasi secara tertulis, tetapi tanggung jawab dan pemahaman manusia tidak dapat disimpulkan dari artefak AI saja. Setelah tindak lanjut 2026-12-02 dan audit 2026-12-04, dependency security, konsistensi PHP, README onboarding, CI dasar, invariant inventori database, dan test frontend sudah ditangani; yang masih terbuka adalah verifikasi CI pertama di GitHub Actions, license/privacy, screenshot acuan UI, dan deployment production yang benar-benar dijalankan. Temuan ini adalah rekomendasi proses dan kesiapan; bukan perubahan requirement aplikasi.
 
 ## 10. Tindak lanjut setelah snapshot (2026-12-02)
 
@@ -112,11 +113,28 @@ Perubahan berikut berada pada working tree setelah snapshot `de07f6e` dan belum 
 | 5 advisory Composer pada Symfony | **Selesai** | `symfony/http-kernel` 7.4.25, `symfony/http-foundation` 7.4.25, `symfony/mailer` 7.4.24, `symfony/routing` 7.4.24; `composer audit` bersih |
 | PHP 8.3.x vs `^8.2` | **Selesai** | `composer.json` `^8.2`; README/ARCHITECTURE/TASKS menyebut PHP 8.2+ dan runtime terverifikasi 8.5.5 |
 | README scaffold | **Selesai** | `backend/README.md` dan `frontend/README.md` ditulis ulang sesuai repository |
-| CI minimum | **Dibuat, belum dijalankan** | `.github/workflows/ci.yml` (backend test + audit, MySQL 8; frontend build) |
+| CI minimum | **Dibuat, belum dijalankan** | `.github/workflows/ci.yml` (backend test + audit, MySQL 8; frontend `npm test` + build) |
 | Runbook deployment | **Dokumen dibuat, belum diverifikasi** | `docs/DEPLOYMENT.md`; tidak ada deployment production |
 | Verifikasi UI berotorisasi | **Selesai untuk implementasi** | `docs/ui-ux-checkpoint.md`; screenshot acuan asli tidak tersedia |
-| Frontend unit/e2e test | **Belum ada** | `package.json` tidak memiliki script test |
+| Frontend unit/e2e test | **Selesai 2026-12-04 (unit/component)** | Vitest + Vue Test Utils; 36 test lulus; script `test` dan `test:watch` |
 | License dan privacy/retention | **Rekomendasi** | Tidak ada `LICENSE`; kebijakan privasi/retensi belum ditetapkan |
 | Deployment production | **Belum dilakukan** | Tidak ada bukti deployment, health/rollback production |
 
-Verifikasi tindak lanjut: `composer audit` 0 advisory; `php artisan test` 140 tests/737 assertions; `npm run build` lulus. Workflow CI belum dieksekusi sehingga belum menjadi bukti.
+Verifikasi tindak lanjut 2026-12-02: `composer audit` 0 advisory; snapshot backend saat itu 140 tests/737 assertions; `npm run build` lulus. Angka terbaru 2026-12-04 ada di §11. Workflow CI belum dieksekusi sehingga belum menjadi bukti.
+
+## 11. Tindak lanjut audit (2026-12-04)
+
+Audit menyeluruh menemukan race pada update kapasitas, urutan locking yang tidak seragam, invariant inventori yang hanya dijaga aplikasi, runner concurrency yang berisiko, cakupan edge case yang tipis, tidak adanya test frontend, dan dokumentasi yang tidak sinkron. Perubahan berikut sudah diimplementasikan dan diverifikasi lokal:
+
+| Temuan | Status | Bukti |
+|---|---|---|
+| Race update kapasitas vs. registrasi | **Selesai** | `EventService` memakai transaksi + `lockForUpdate()` dan menolak kapasitas di bawah `reserved_count + sold_count`; `run_capacity.php` PASS |
+| Urutan locking tidak seragam | **Selesai** | Urutan global `events` → `registrations` → `payments` → `tickets` → `attendances`; check-in hanya `tickets`/`attendances` |
+| Invariant hanya di aplikasi | **Selesai** | CHECK constraint MySQL: `capacity >= 1`, counter non-negatif, `reserved_count + sold_count <= capacity` |
+| Runner berisiko pada DB dev/prod | **Selesai** | Nama unik `campusevent_test_<Ymd_His>_<hex>`, allowlist, loopback-only, guard `APP_ENV`, barrier, drop hanya DB yang dibuat |
+| Edge case pembatalan/registrasi ulang | **Selesai** | `EdgeCaseFlowTest.php` (5 test, 46 assertion), termasuk reaktivasi tiket `VOID` dengan rotasi token |
+| Tidak ada test frontend | **Selesai** | 9 file, 36 test Vitest/Vue Test Utils |
+| CI belum menjalankan frontend test | **Selesai (konfigurasi)** | `ci.yml` menjalankan `npm ci --legacy-peer-deps`, `npm test`, `npm run build` |
+| Dokumentasi tidak sinkron | **Selesai** | ARCHITECTURE, RULES, HARD_PROBLEM, TASKS, README, ui-ux-checkpoint diperbarui |
+
+Verifikasi aktual 2026-12-04: `php artisan test --compact` **180 tests, 994 assertions lulus**; `npm test` **36 tests lulus**; `npm run build` lulus; `composer audit` 0 advisory; `npm audit --omit=dev` 0 vulnerability (audit penuh masih 5 moderate pada dependency development). Runner `run.php`, `run_payment.php`, `run_expiry.php`, `run_checkin.php`, dan `run_capacity.php` PASS pada MySQL 8.0.30 InnoDB, tanpa menyentuh database development. Workflow CI belum dijalankan di GitHub Actions sehingga belum menjadi bukti remote.

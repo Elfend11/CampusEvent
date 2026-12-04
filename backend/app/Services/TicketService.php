@@ -16,8 +16,27 @@ class TicketService
      */
     public function issue(Registration $registration): array
     {
-        if ($registration->ticket()->exists()) {
-            return [$registration->ticket()->firstOrFail(), null];
+        $existing = $registration->ticket()->first();
+
+        if ($existing !== null) {
+            // A registration may be reused after administrative cancellation.
+            // Its ticket is retained (UNIQUE registration_id) but voided, so
+            // reactivate it with a rotated token instead of leaving the new
+            // confirmation without a usable ticket or revalidating the old QR.
+            if ($existing->status === TicketStatus::VOID) {
+                $ticketCode = (string) Str::uuid();
+                $plainToken = $this->tokenForCode($ticketCode);
+
+                $existing->update([
+                    'ticket_code' => $ticketCode,
+                    'token_hash' => $this->hashToken($plainToken),
+                    'status' => TicketStatus::ACTIVE,
+                ]);
+
+                return [$existing, $plainToken];
+            }
+
+            return [$existing, null];
         }
 
         $ticketCode = (string) Str::uuid();

@@ -154,7 +154,15 @@ php tests/Concurrency/run.php
 php tests/Concurrency/run_payment.php
 php tests/Concurrency/run_checkin.php
 php tests/Concurrency/run_expiry.php
+php tests/Concurrency/run_capacity.php
 ```
+
+Each runner creates a unique temporary database
+(`campusevent_test_<Ymd_His>_<12 hex>`), migrates it, releases all workers
+through a file barrier, and drops only the database it created. It refuses
+non-`campusevent_test_*` names and non-loopback hosts (except the `mysql` CI
+service alias), requires `APP_ENV` to be `local`, `testing`, or `ci`, and never
+runs `DROP DATABASE IF EXISTS`. The development database is not modified.
 
 See [`../docs/HARD_PROBLEM.md`](../docs/HARD_PROBLEM.md) for the diagnostic and
 recorded evidence. These are separate from the PHPUnit suite and are not run by

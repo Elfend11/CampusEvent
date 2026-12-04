@@ -7,6 +7,7 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppEmptyState from '@/components/ui/AppEmptyState.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import api from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
 import {
   formatCurrencyAmount,
   formatDateTime,
@@ -15,6 +16,7 @@ import {
 } from '@/utils/format'
 
 const route = useRoute()
+const auth = useAuthStore()
 
 const activeTab = ref('registrations')
 const search = ref('')
@@ -23,6 +25,12 @@ const page = ref(1)
 const report = ref(null)
 const loading = ref(false)
 const error = ref(null)
+const isOfficerReport = computed(() => route.name === 'officer-event-report')
+const canSearchParticipantEmail = computed(
+  () =>
+    !isOfficerReport.value &&
+    auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']),
+)
 
 const hasFilters = computed(
   () => Boolean(search.value.trim()) || (activeTab.value === 'registrations' && Boolean(status.value)),
@@ -128,7 +136,12 @@ onMounted(load)
           {{ formatDateTime(report.event.event_start) }}
         </p>
       </div>
-      <RouterLink to="/manage/events" class="report-back">Kembali ke event</RouterLink>
+      <RouterLink
+        :to="isOfficerReport ? { name: 'officer-dashboard' } : { name: 'manage-events' }"
+        class="report-back"
+      >
+        {{ isOfficerReport ? 'Kembali ke portal petugas' : 'Kembali ke event' }}
+      </RouterLink>
     </header>
 
     <div v-if="loading && !report" class="report-loading" role="status" aria-label="Memuat laporan">
@@ -186,7 +199,11 @@ onMounted(load)
             id="report-search"
             v-model="search"
             type="search"
-            placeholder="Nama, email, atau kode tiket"
+            :placeholder="
+              canSearchParticipantEmail
+                ? 'Nama, email, atau kode tiket'
+                : 'Nama atau kode tiket'
+            "
           />
         </div>
 
@@ -235,7 +252,9 @@ onMounted(load)
               <tr v-for="registration in report.registrations" :key="registration.id">
                 <td>
                   <strong>{{ registration.user?.name }}</strong>
-                  <span class="muted block">{{ registration.user?.email }}</span>
+                  <span v-if="canSearchParticipantEmail" class="muted block">
+                    {{ registration.user?.email }}
+                  </span>
                 </td>
                 <td>{{ registrationStatusLabel(registration.status) }}</td>
                 <td>{{ registration.ticket?.ticket_code ?? '-' }}</td>
@@ -261,7 +280,9 @@ onMounted(load)
               <tr v-for="attendance in report.attendances" :key="attendance.id">
                 <td>
                   <strong>{{ attendance.ticket?.owner?.name }}</strong>
-                  <span class="muted block">{{ attendance.ticket?.owner?.email }}</span>
+                  <span v-if="canSearchParticipantEmail" class="muted block">
+                    {{ attendance.ticket?.owner?.email }}
+                  </span>
                 </td>
                 <td>{{ attendance.ticket?.ticket_code }}</td>
                 <td>{{ attendance.officer?.name ?? '-' }}</td>

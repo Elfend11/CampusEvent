@@ -8,8 +8,6 @@
  *
  * Run with:
  *   php tests/Concurrency/run_payment.php
- *
- * Expected: all attempts return OK, 1 ticket, sold_count = 1, reserved_count = 0.
  */
 
 use App\Enums\EventStatus;
@@ -26,33 +24,31 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
-const DATABASE = 'campusevent_concurrency_payment';
+require __DIR__.'/support/concurrency.php';
+
 const ATTEMPTS = 10;
 const PRICE = 25000;
 
-putenv('DB_DATABASE='.DATABASE);
+$config = concurrency_guard();
+$adminPdo = concurrency_create_database($config);
+$adminPdo = null;
+
+putenv('DB_DATABASE='.$config['database']);
+$databaseCreated = true;
+
+register_shutdown_function(static function () use ($config, &$databaseCreated): void {
+    if ($databaseCreated) {
+        DB::disconnect();
+        concurrency_drop_database($config);
+        $databaseCreated = false;
+    }
+});
 
 require __DIR__.'/../../vendor/autoload.php';
 
 /** @var Application $app */
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
-
-$host = env('DB_HOST', '127.0.0.1');
-$port = env('DB_PORT', '3306');
-$username = env('DB_USERNAME', 'root');
-$password = env('DB_PASSWORD', '');
-
-$adminPdo = new PDO(
-    "mysql:host={$host};port={$port}",
-    $username,
-    $password,
-    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-);
-
-$adminPdo->exec('DROP DATABASE IF EXISTS `'.DATABASE.'`');
-$adminPdo->exec('CREATE DATABASE `'.DATABASE.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-$adminPdo = null;
 
 echo "Preparing database and fixtures...\n";
 
@@ -95,60 +91,24 @@ $payment = $registration->payment;
 echo 'Starting '.ATTEMPTS." simultaneous confirmations of payment {$payment->id}...\n";
 
 $worker = __DIR__.'/payment_worker.php';
-$environment = getenv();
-$environment['DB_DATABASE'] = DATABASE;
-$environment['APP_ENV'] = 'local';
-
-$startedAt = microtime(true);
-$processes = [];
+$commands = [];
 
 for ($i = 0; $i < ATTEMPTS; $i++) {
-    $descriptors = [
-        0 => ['pipe', 'r'],
-        1 => ['pipe', 'w'],
-        2 => ['pipe', 'w'],
-    ];
-
-    $process = proc_open(
-        [PHP_BINARY, $worker, (string) $payment->id],
-        $descriptors,
-        $pipes,
-        __DIR__,
-        $environment,
-    );
-
-    if (! is_resource($process)) {
-        fwrite(STDERR, "Failed to start worker {$i}\n");
-        exit(1);
-    }
-
-    $processes[$i] = ['process' => $process, 'pipes' => $pipes];
+    $commands[] = [PHP_BINARY, $worker, (string) $payment->id];
 }
 
-$results = [];
-
-foreach ($processes as $i => $workerProcess) {
-    $stdout = stream_get_contents($workerProcess['pipes'][1]);
-    $stderr = stream_get_contents($workerProcess['pipes'][2]);
-
-    fclose($workerProcess['pipes'][0]);
-    fclose($workerProcess['pipes'][1]);
-    fclose($workerProcess['pipes'][2]);
-    proc_close($workerProcess['process']);
-
-    $results[$i] = trim($stdout) !== '' ? trim($stdout) : 'EMPTY:'.trim($stderr);
-}
-
+$startedAt = microtime(true);
+$results = concurrency_run_workers($commands, concurrency_worker_environment($config));
 $elapsed = microtime(true) - $startedAt;
 
 $success = 0;
 $unexpected = [];
 
 foreach ($results as $result) {
-    if (str_starts_with($result, 'OK:')) {
+    if (($result['result'] ?? null) === 'OK') {
         $success++;
     } else {
-        $unexpected[] = $result;
+        $unexpected[] = json_encode($result);
     }
 }
 
@@ -191,18 +151,8 @@ printf("Attempts: %d | OK: %d | Elapsed: %.2fs\n", ATTEMPTS, $success, $elapsed)
 printf("Payment: %s | Registration: %s | tickets: %d | sold=%d reserved=%d\n", $paymentStatus->value, $confirmed->value, $ticketCount, $event->sold_count, $event->reserved_count);
 
 DB::disconnect();
-
-try {
-    $cleanupPdo = new PDO(
-        "mysql:host={$host};port={$port}",
-        $username,
-        $password,
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-    );
-    $cleanupPdo->exec('DROP DATABASE IF EXISTS `'.DATABASE.'`');
-} catch (Throwable $exception) {
-    fwrite(STDERR, 'Cleanup warning: '.$exception->getMessage()."\n");
-}
+concurrency_drop_database($config);
+$databaseCreated = false;
 
 if ($failures !== []) {
     fwrite(STDERR, "\nFAILED\n");

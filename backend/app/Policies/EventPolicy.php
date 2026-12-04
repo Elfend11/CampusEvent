@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\CheckInOfficerApplicationStatus;
 use App\Enums\EventStatus;
 use App\Enums\UserRole;
 use App\Models\Event;
@@ -54,6 +55,12 @@ class EventPolicy
 
     public function viewReport(User $user, Event $event): bool
     {
+        return $this->viewParticipantEmails($user, $event)
+            || $this->isActiveAssignedOfficer($user, $event);
+    }
+
+    public function viewParticipantEmails(User $user, Event $event): bool
+    {
         return $this->isSuperAdmin($user) || $this->isOrganizationAdminOf($user, $event);
     }
 
@@ -90,6 +97,29 @@ class EventPolicy
             && OrganizationCheckInOfficer::query()
                 ->where('organization_id', $event->organization_id)
                 ->where('user_id', $user->id)
+                ->exists();
+    }
+
+    private function isActiveAssignedOfficer(User $user, Event $event): bool
+    {
+        if (! $user->hasRole(UserRole::CHECK_IN_OFFICER)) {
+            return false;
+        }
+
+        return $event->eventOfficers()->where('user_id', $user->id)->exists()
+            && $event->organization()
+                ->where('status', Organization::STATUS_ACTIVE)
+                ->exists()
+            && OrganizationCheckInOfficer::query()
+                ->where('organization_id', $event->organization_id)
+                ->where('user_id', $user->id)
+                ->whereHas(
+                    'application',
+                    fn ($query) => $query
+                        ->where('organization_id', $event->organization_id)
+                        ->where('user_id', $user->id)
+                        ->where('status', CheckInOfficerApplicationStatus::APPROVED->value),
+                )
                 ->exists();
     }
 }

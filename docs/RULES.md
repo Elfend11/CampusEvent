@@ -315,7 +315,7 @@ Invariant wajib:
 
 `reserved_count + sold_count <= capacity`
 
-AI tidak boleh membuat implementasi yang memungkinkan nilai kuota menjadi negatif atau melebihi kapasitas.
+AI tidak boleh membuat implementasi yang memungkinkan nilai kuota menjadi negatif atau melebihi kapasitas. Invariant ini juga ditegakkan di database melalui CHECK constraint MySQL (sejak 2026-12-04), sehingga pelanggaran ditolak oleh database, bukan hanya oleh lapisan aplikasi. Perubahan kapasitas wajib memakai transaksi dan lock baris event.
 
 Untuk event gratis, konfirmasi dilakukan dalam transaksi reservasi yang sama: `sold_count` bertambah satu, `reserved_count` tidak berubah, tiket berstatus `ACTIVE` langsung dibuat, dan tidak ada record pembayaran.
 
@@ -398,12 +398,9 @@ Keamanan harus diterapkan pada seluruh lapisan sistem.
 
 ### 8.2 Authorization and RBAC
 
-CampusEvent memiliki empat aktor utama:
+Konsep kelompok memiliki tiga aktor utama: Admin CampusEvent (Super Admin), CIO (Petugas Check-in), dan Mahasiswa. Role akses `ORGANIZATION_ADMIN` tetap dipertahankan pada implementasi untuk mengelola event organisasi; organisasi sendiri bukan akun login.
 
-- Super Admin.
-- Admin Organisasi.
-- Petugas Check-in.
-- Mahasiswa.
+Implementasi menggunakan role `SUPER_ADMIN`, `ORGANIZATION_ADMIN`, `CHECK_IN_OFFICER`, dan `STUDENT`. Satu akun dapat memiliki lebih dari satu role.
 
 Setiap aktor hanya boleh mengakses fungsi sesuai hak aksesnya.
 
@@ -415,10 +412,11 @@ Aturan:
 2. Validasi role dan permission pada backend.
 3. Gunakan middleware, policy, atau mekanisme otorisasi Laravel yang sesuai.
 4. Admin Organisasi hanya boleh mengelola organisasi dan event yang menjadi tanggung jawabnya, yaitu organisasi yang tercatat pada `organization_members`.
-5. Petugas Check-in hanya boleh melakukan fungsi check-in untuk event yang tercatat pada `event_officers`.
+5. Petugas Check-in hanya boleh melakukan check-in dan membaca laporan untuk event yang tercatat pada `event_officers` serta organisasi dengan penugasan petugas berstatus disetujui.
 6. Mahasiswa tidak boleh mengakses fungsi administrasi.
 7. Super Admin memiliki kewenangan pengelolaan platform sesuai kebutuhan sistem.
 8. Role tidak boleh ditentukan oleh data yang dikirim frontend.
+9. Laporan yang diakses Petugas Check-in tidak boleh mengekspos email peserta atau mendukung pencarian berdasarkan email.
 
 ### 8.3 Input and Endpoint Protection
 
@@ -597,11 +595,13 @@ Bagian ini merupakan aturan khusus untuk menangani tantangan utama CampusEvent, 
 
 ### 11.4 Locking Rules
 
-1. Gunakan urutan penguncian yang konsisten pada proses pembayaran dan kedaluwarsa.
-2. Periksa kembali status data setelah memperoleh lock.
-3. Hindari proses database yang tidak perlu selama lock masih aktif.
-4. Tangani deadlock secara aman apabila terjadi.
-5. Jangan menganggap urutan request masuk selalu sama dengan urutan commit database.
+1. Gunakan satu urutan penguncian global pada seluruh alur yang mengubah inventori: `events` → `registrations` → `payments` → `tickets` → `attendances`.
+2. Reservasi, pembayaran, kedaluwarsa, dan pembatalan administratif semuanya mengunci baris event terlebih dahulu, kemudian baris lain sesuai urutan di atas. `event_id` boleh dibaca sebelum lock karena foreign key tidak berubah.
+3. Check-in adalah pengecualian yang didokumentasikan: hanya mengunci `tickets` lalu `attendances` dan tidak pernah mengubah inventori event.
+4. Periksa kembali status data setelah memperoleh lock.
+5. Hindari proses database yang tidak perlu selama lock masih aktif.
+6. Tangani deadlock secara aman apabila terjadi (Laravel retry hingga tiga kali).
+7. Jangan menganggap urutan request masuk selalu sama dengan urutan commit database.
 
 ### 11.5 Idempotency
 
@@ -619,11 +619,12 @@ Contoh:
 1. Pembatalan mandiri oleh mahasiswa tidak termasuk cakupan versi 1.
 2. Pembatalan hanya dapat dilakukan oleh Super Admin atau Admin Organisasi yang berwenang atas event terkait.
 3. Pembatalan wajib menggunakan transaksi database.
-4. Urutan locking konsisten: registration terlebih dahulu, kemudian event inventory.
+4. Urutan locking global: event inventory terlebih dahulu, kemudian registration, payment, dan ticket.
 5. Pembatalan registrasi `PENDING` melepaskan `reserved_count` sebanyak satu.
 6. Pembatalan registrasi `CONFIRMED` melepaskan `sold_count` sebanyak satu dan mengubah tiket menjadi `VOID`.
 7. Registrasi `EXPIRED` atau `CANCELLED` tidak boleh dilepas kembali.
 8. Kuota tidak boleh menjadi negatif akibat pembatalan.
+9. Registrasi ulang setelah pembatalan administratif memakai baris registrasi yang sama dan mengaktifkan kembali tiket `VOID` dengan token baru; token lama tidak lagi berlaku.
 
 ---
 

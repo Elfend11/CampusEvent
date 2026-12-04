@@ -7,8 +7,6 @@
  *
  * Run with:
  *   php tests/Concurrency/run_checkin.php
- *
- * Expected: 1 successful check-in, 19 rejected, 1 attendance row.
  */
 
 use App\Enums\EventStatus;
@@ -27,80 +25,31 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
+require __DIR__.'/support/concurrency.php';
+
 const ATTEMPTS = 20;
 const CAPACITY = 5;
 
-$databaseName = 'campusevent_ci_'.bin2hex(random_bytes(8));
+$config = concurrency_guard();
+$adminPdo = concurrency_create_database($config);
+$adminPdo = null;
 
-if (! preg_match('/\Acampusevent_ci_[a-f0-9]{16}\z/', $databaseName)) {
-    throw new RuntimeException('Invalid temporary concurrency database name.');
-}
+putenv('DB_DATABASE='.$config['database']);
+$databaseCreated = true;
 
-putenv('DB_DATABASE='.$databaseName);
+register_shutdown_function(static function () use ($config, &$databaseCreated): void {
+    if ($databaseCreated) {
+        DB::disconnect();
+        concurrency_drop_database($config);
+        $databaseCreated = false;
+    }
+});
 
 require __DIR__.'/../../vendor/autoload.php';
 
 /** @var Application $app */
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
-
-if (! app()->environment('local', 'testing')) {
-    throw new RuntimeException('The concurrency runner only supports local or testing environments.');
-}
-
-$host = env('DB_HOST', '127.0.0.1');
-$port = env('DB_PORT', '3306');
-$username = env('DB_USERNAME', 'root');
-$password = env('DB_PASSWORD', '');
-
-$adminPdo = new PDO(
-    "mysql:host={$host};port={$port}",
-    $username,
-    $password,
-    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-);
-
-$schemaCheck = $adminPdo->prepare(
-    'SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ?',
-);
-$schemaCheck->execute([$databaseName]);
-
-if ($schemaCheck->fetchColumn() !== false) {
-    throw new RuntimeException('Refusing to use an existing concurrency database.');
-}
-
-$adminPdo->exec('CREATE DATABASE `'.$databaseName.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-$databaseCreated = true;
-$adminPdo = null;
-
-$cleanupDatabase = static function () use (
-    &$databaseCreated,
-    $databaseName,
-    $host,
-    $port,
-    $username,
-    $password,
-): void {
-    if (! $databaseCreated) {
-        return;
-    }
-
-    try {
-        DB::disconnect();
-        $cleanupPdo = new PDO(
-            "mysql:host={$host};port={$port}",
-            $username,
-            $password,
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-        );
-        $cleanupPdo->exec('DROP DATABASE `'.$databaseName.'`');
-        $databaseCreated = false;
-    } catch (Throwable $exception) {
-        fwrite(STDERR, 'Temporary database cleanup warning: '.$exception->getMessage()."\n");
-    }
-};
-
-register_shutdown_function($cleanupDatabase);
 
 echo "Preparing database and fixtures...\n";
 
@@ -177,50 +126,14 @@ $ticketId = $registration['registration']->ticket->id;
 echo 'Starting '.ATTEMPTS." simultaneous check-ins for the same token...\n";
 
 $worker = __DIR__.'/checkin_worker.php';
-$environment = getenv();
-$environment['DB_DATABASE'] = $databaseName;
-$environment['APP_ENV'] = 'local';
-
-$startedAt = microtime(true);
-$processes = [];
+$commands = [];
 
 for ($i = 0; $i < ATTEMPTS; $i++) {
-    $descriptors = [
-        0 => ['pipe', 'r'],
-        1 => ['pipe', 'w'],
-        2 => ['pipe', 'w'],
-    ];
-
-    $process = proc_open(
-        [PHP_BINARY, $worker, $token, (string) $officer->id],
-        $descriptors,
-        $pipes,
-        __DIR__,
-        $environment,
-    );
-
-    if (! is_resource($process)) {
-        fwrite(STDERR, "Failed to start worker {$i}\n");
-        exit(1);
-    }
-
-    $processes[$i] = ['process' => $process, 'pipes' => $pipes];
+    $commands[] = [PHP_BINARY, $worker, $token, (string) $officer->id];
 }
 
-$results = [];
-
-foreach ($processes as $i => $workerProcess) {
-    $stdout = stream_get_contents($workerProcess['pipes'][1]);
-    $stderr = stream_get_contents($workerProcess['pipes'][2]);
-
-    fclose($workerProcess['pipes'][0]);
-    fclose($workerProcess['pipes'][1]);
-    fclose($workerProcess['pipes'][2]);
-    proc_close($workerProcess['process']);
-
-    $results[$i] = trim($stdout) !== '' ? trim($stdout) : 'EMPTY:'.trim($stderr);
-}
-
+$startedAt = microtime(true);
+$results = concurrency_run_workers($commands, concurrency_worker_environment($config));
 $elapsed = microtime(true) - $startedAt;
 
 $success = 0;
@@ -228,12 +141,12 @@ $rejected = 0;
 $unexpected = [];
 
 foreach ($results as $result) {
-    if (str_starts_with($result, 'OK:')) {
+    if (($result['result'] ?? null) === 'OK') {
         $success++;
-    } elseif (str_starts_with($result, 'REJECTED:409:')) {
+    } elseif (($result['result'] ?? null) === 'REJECTED' && ($result['status'] ?? null) === 409) {
         $rejected++;
     } else {
-        $unexpected[] = $result;
+        $unexpected[] = json_encode($result);
     }
 }
 
@@ -265,7 +178,9 @@ if ($ticketStatus !== TicketStatus::USED) {
 printf("Attempts: %d | Success: %d | Rejected (409): %d | Elapsed: %.2fs\n", ATTEMPTS, $success, $rejected, $elapsed);
 printf("Ticket status: %s | attendance rows: %d\n", $ticketStatus->value, $attendanceCount);
 
-$cleanupDatabase();
+DB::disconnect();
+concurrency_drop_database($config);
+$databaseCreated = false;
 
 if ($failures !== []) {
     fwrite(STDERR, "\nFAILED\n");

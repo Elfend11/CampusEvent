@@ -275,6 +275,115 @@ class ReportTest extends TestCase
             ->assertJsonPath('data.registrations.0.user.id', $confirmedStudent->id);
     }
 
+    public function test_assigned_officer_can_view_event_and_attendance_reports_without_participant_email(): void
+    {
+        $organization = Organization::factory()->create();
+        $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+        $event = $this->publishedEvent($organization);
+        $unassignedEvent = $this->publishedEvent($organization);
+        $otherOrganizationEvent = $this->publishedEvent(Organization::factory()->create());
+
+        $application = CheckInOfficerApplication::create([
+            'organization_id' => $organization->id,
+            'user_id' => $officer->id,
+            'status' => CheckInOfficerApplicationStatus::APPROVED,
+        ]);
+        OrganizationCheckInOfficer::create([
+            'organization_id' => $organization->id,
+            'user_id' => $officer->id,
+            'application_id' => $application->id,
+            'approved_by' => $officer->id,
+            'approved_at' => now(),
+        ]);
+        $event->officers()->attach($officer->id);
+        $otherOrganizationEvent->officers()->attach($officer->id);
+
+        $student = User::factory()->create([
+            'name' => 'Siti Aminah',
+            'email' => 'siti@example.com',
+        ]);
+        $registration = Registration::factory()->create([
+            'user_id' => $student->id,
+            'event_id' => $event->id,
+            'status' => RegistrationStatus::CANCELLED,
+        ]);
+        Payment::factory()->failed()->create([
+            'registration_id' => $registration->id,
+        ]);
+        $attendanceStudent = User::factory()->create([
+            'name' => 'Rina Wati',
+            'email' => 'rina@example.com',
+        ]);
+        $confirmedRegistration = Registration::factory()->confirmed()->create([
+            'user_id' => $attendanceStudent->id,
+            'event_id' => $event->id,
+        ]);
+        $ticket = Ticket::factory()->used()->create([
+            'registration_id' => $confirmedRegistration->id,
+        ]);
+        Attendance::factory()->create([
+            'ticket_id' => $ticket->id,
+            'officer_id' => $officer->id,
+        ]);
+
+        $this->actingAs($officer)
+            ->getJson("/api/v1/reports/events/{$event->id}?status=CANCELLED")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.registrations.0.status', RegistrationStatus::CANCELLED->value)
+            ->assertJsonPath('data.registrations.0.payment.status', PaymentStatus::FAILED->value)
+            ->assertJsonMissingPath('data.registrations.0.user.email')
+            ->assertDontSee('siti@example.com');
+
+        $this->actingAs($officer)
+            ->getJson("/api/v1/reports/events/{$event->id}?search=siti@example.com")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 0);
+
+        $this->actingAs($officer)
+            ->getJson("/api/v1/reports/attendance/{$event->id}")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.attendances.0.ticket.owner.name', 'Rina Wati')
+            ->assertJsonMissingPath('data.attendances.0.ticket.owner.email')
+            ->assertDontSee('rina@example.com');
+
+        $this->actingAs($officer)
+            ->getJson("/api/v1/reports/attendance/{$event->id}?search=rina@example.com")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 0);
+
+        $this->actingAs($officer)
+            ->getJson("/api/v1/reports/events/{$unassignedEvent->id}")
+            ->assertForbidden();
+
+        $this->actingAs($officer)
+            ->getJson("/api/v1/reports/attendance/{$otherOrganizationEvent->id}")
+            ->assertForbidden();
+
+        $application->update([
+            'organization_id' => $otherOrganizationEvent->organization_id,
+        ]);
+
+        $this->actingAs($officer)
+            ->getJson("/api/v1/reports/events/{$event->id}")
+            ->assertForbidden();
+
+        $application->update(['organization_id' => $organization->id]);
+        $organization->update(['status' => Organization::STATUS_INACTIVE]);
+
+        $this->actingAs($officer)
+            ->getJson("/api/v1/reports/events/{$event->id}")
+            ->assertForbidden();
+
+        $organization->update(['status' => Organization::STATUS_ACTIVE]);
+        $application->update(['status' => CheckInOfficerApplicationStatus::DISABLED]);
+
+        $this->actingAs($officer)
+            ->getJson("/api/v1/reports/events/{$event->id}")
+            ->assertForbidden();
+    }
+
     public function test_attendance_report_lists_check_ins_and_supports_search(): void
     {
         $organization = Organization::factory()->create();

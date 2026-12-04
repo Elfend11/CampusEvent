@@ -148,6 +148,9 @@ onMounted(load)
                 {{ event.location }}
               </span>
             </div>
+            <RouterLink :to="{ name: 'officer-event-report', params: { id: event.id } }" class="dash-list__link">
+              Laporan
+            </RouterLink>
             <RouterLink :to="{ name: 'check-in' }" class="dash-list__link">Check-in</RouterLink>
           </li>
         </ul>

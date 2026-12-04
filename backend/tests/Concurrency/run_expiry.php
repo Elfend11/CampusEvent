@@ -21,33 +21,31 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
-const DATABASE = 'campusevent_concurrency_expiry';
+require __DIR__.'/support/concurrency.php';
+
 const PROCESSES = 10;
 const RESERVATIONS = 5;
 
-putenv('DB_DATABASE='.DATABASE);
+$config = concurrency_guard();
+$adminPdo = concurrency_create_database($config);
+$adminPdo = null;
+
+putenv('DB_DATABASE='.$config['database']);
+$databaseCreated = true;
+
+register_shutdown_function(static function () use ($config, &$databaseCreated): void {
+    if ($databaseCreated) {
+        DB::disconnect();
+        concurrency_drop_database($config);
+        $databaseCreated = false;
+    }
+});
 
 require __DIR__.'/../../vendor/autoload.php';
 
 /** @var Application $app */
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
-
-$host = env('DB_HOST', '127.0.0.1');
-$port = env('DB_PORT', '3306');
-$username = env('DB_USERNAME', 'root');
-$password = env('DB_PASSWORD', '');
-
-$adminPdo = new PDO(
-    "mysql:host={$host};port={$port}",
-    $username,
-    $password,
-    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-);
-
-$adminPdo->exec('DROP DATABASE IF EXISTS `'.DATABASE.'`');
-$adminPdo->exec('CREATE DATABASE `'.DATABASE.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-$adminPdo = null;
 
 echo "Preparing database and fixtures...\n";
 
@@ -98,63 +96,30 @@ for ($i = 1; $i <= RESERVATIONS; $i++) {
 
 echo 'Starting '.PROCESSES." simultaneous expiration processes...\n";
 
-$environment = getenv();
-$environment['DB_DATABASE'] = DATABASE;
-$environment['APP_ENV'] = 'local';
-$artisan = dirname(__DIR__, 2).'/artisan';
-
-$startedAt = microtime(true);
-$processes = [];
+$worker = __DIR__.'/expiry_worker.php';
+$commands = [];
 
 for ($i = 0; $i < PROCESSES; $i++) {
-    $descriptors = [
-        0 => ['pipe', 'r'],
-        1 => ['pipe', 'w'],
-        2 => ['pipe', 'w'],
-    ];
-
-    $process = proc_open(
-        [PHP_BINARY, $artisan, 'registrations:expire'],
-        $descriptors,
-        $pipes,
-        dirname(__DIR__, 2),
-        $environment,
-    );
-
-    if (! is_resource($process)) {
-        fwrite(STDERR, "Failed to start process {$i}\n");
-        exit(1);
-    }
-
-    $processes[$i] = ['process' => $process, 'pipes' => $pipes];
+    $commands[] = [PHP_BINARY, $worker];
 }
 
-$outputs = [];
-$exitCodes = [];
-
-foreach ($processes as $i => $workerProcess) {
-    $stdout = stream_get_contents($workerProcess['pipes'][1]);
-    $stderr = stream_get_contents($workerProcess['pipes'][2]);
-
-    fclose($workerProcess['pipes'][0]);
-    fclose($workerProcess['pipes'][1]);
-    fclose($workerProcess['pipes'][2]);
-
-    $exitCodes[$i] = proc_close($workerProcess['process']);
-    $outputs[$i] = trim($stdout).trim($stderr);
-}
-
+$startedAt = microtime(true);
+$results = concurrency_run_workers($commands, concurrency_worker_environment($config));
 $elapsed = microtime(true) - $startedAt;
 
 $event->refresh();
 $expired = Registration::where('status', RegistrationStatus::EXPIRED->value)->count();
 $tickets = DB::table('tickets')->count();
+$totalReleased = array_sum(array_map(
+    static fn (array $result) => (int) ($result['released'] ?? 0),
+    $results,
+));
 
 $failures = [];
 
-foreach ($exitCodes as $i => $exitCode) {
-    if ($exitCode !== 0) {
-        $failures[] = "Process {$i} exited with code {$exitCode}: ".$outputs[$i];
+foreach ($results as $result) {
+    if (($result['result'] ?? null) !== 'OK') {
+        $failures[] = 'Worker '.$result['worker'].' failed: '.json_encode($result);
     }
 }
 
@@ -178,11 +143,6 @@ if ($tickets !== 0) {
     $failures[] = "Expected no tickets, got {$tickets}.";
 }
 
-$totalReleased = array_sum(array_map(
-    fn (string $output) => (int) (preg_match('/Expired reservations:\s*(\d+)/', $output, $matches) ? $matches[1] : 0),
-    $outputs,
-));
-
 if ($totalReleased !== RESERVATIONS) {
     $failures[] = 'Expected '.RESERVATIONS." total releases across all processes, got {$totalReleased}.";
 }
@@ -191,18 +151,8 @@ printf("Processes: %d | Elapsed: %.2fs\n", PROCESSES, $elapsed);
 printf("Expired: %d | total released: %d | reserved=%d sold=%d tickets=%d\n", $expired, $totalReleased, $event->reserved_count, $event->sold_count, $tickets);
 
 DB::disconnect();
-
-try {
-    $cleanupPdo = new PDO(
-        "mysql:host={$host};port={$port}",
-        $username,
-        $password,
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-    );
-    $cleanupPdo->exec('DROP DATABASE IF EXISTS `'.DATABASE.'`');
-} catch (Throwable $exception) {
-    fwrite(STDERR, 'Cleanup warning: '.$exception->getMessage()."\n");
-}
+concurrency_drop_database($config);
+$databaseCreated = false;
 
 if ($failures !== []) {
     fwrite(STDERR, "\nFAILED\n");

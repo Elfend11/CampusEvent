@@ -10,11 +10,12 @@
  * - paid event: 5 tickets are reserved (reserved_count = 5, sold_count = 0);
  * - free event: 5 tickets are sold immediately (sold_count = 5, tickets = 5).
  *
+ * The runner creates a unique, allow-listed MySQL test database, starts every
+ * worker before releasing a shared start barrier, and drops only the database it
+ * created. It never touches a development or production database.
+ *
  * Run with:
  *   php tests/Concurrency/run.php
- *
- * Expected for both: 5 successful registrations, 95 rejected requests,
- * 0 overselling.
  */
 
 use App\Enums\EventStatus;
@@ -28,34 +29,32 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
-const DATABASE = 'campusevent_concurrency';
+require __DIR__.'/support/concurrency.php';
+
 const ATTEMPTS = 100;
 const CAPACITY = 5;
 const PRICE = 25000;
 
-putenv('DB_DATABASE='.DATABASE);
+$config = concurrency_guard();
+$adminPdo = concurrency_create_database($config);
+$adminPdo = null;
+
+putenv('DB_DATABASE='.$config['database']);
+$databaseCreated = true;
+
+register_shutdown_function(static function () use ($config, &$databaseCreated): void {
+    if ($databaseCreated) {
+        DB::disconnect();
+        concurrency_drop_database($config);
+        $databaseCreated = false;
+    }
+});
 
 require __DIR__.'/../../vendor/autoload.php';
 
 /** @var Application $app */
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
-
-$host = env('DB_HOST', '127.0.0.1');
-$port = env('DB_PORT', '3306');
-$username = env('DB_USERNAME', 'root');
-$password = env('DB_PASSWORD', '');
-
-$adminPdo = new PDO(
-    "mysql:host={$host};port={$port}",
-    $username,
-    $password,
-    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-);
-
-$adminPdo->exec('DROP DATABASE IF EXISTS `'.DATABASE.'`');
-$adminPdo->exec('CREATE DATABASE `'.DATABASE.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-$adminPdo = null;
 
 /**
  * @return array{event: Event, userIds: list<int>}
@@ -108,58 +107,22 @@ function prepareScenario(bool $paid): array
 
 /**
  * @param  list<int>  $userIds
- * @return list<string>
+ * @return list<array<string, mixed>>
  */
-function runWorkers(int $eventId, array $userIds): array
+function runWorkers(int $eventId, array $userIds, array $config): array
 {
     $worker = __DIR__.'/registration_worker.php';
-    $environment = getenv();
-    $environment['DB_DATABASE'] = DATABASE;
-    $environment['APP_ENV'] = 'local';
+    $commands = [];
 
-    $processes = [];
-
-    foreach ($userIds as $i => $userId) {
-        $descriptors = [
-            0 => ['pipe', 'r'],
-            1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
-        ];
-
-        $process = proc_open(
-            [PHP_BINARY, $worker, (string) $eventId, (string) $userId],
-            $descriptors,
-            $pipes,
-            __DIR__,
-            $environment,
-        );
-
-        if (! is_resource($process)) {
-            fwrite(STDERR, "Failed to start worker {$i}\n");
-            exit(1);
-        }
-
-        $processes[$i] = ['process' => $process, 'pipes' => $pipes];
+    foreach ($userIds as $userId) {
+        $commands[] = [PHP_BINARY, $worker, (string) $eventId, (string) $userId];
     }
 
-    $results = [];
-
-    foreach ($processes as $i => $workerProcess) {
-        $stdout = stream_get_contents($workerProcess['pipes'][1]);
-        $stderr = stream_get_contents($workerProcess['pipes'][2]);
-
-        fclose($workerProcess['pipes'][0]);
-        fclose($workerProcess['pipes'][1]);
-        fclose($workerProcess['pipes'][2]);
-        proc_close($workerProcess['process']);
-
-        $results[$i] = trim($stdout) !== '' ? trim($stdout) : 'EMPTY:'.trim($stderr);
-    }
-
-    return $results;
+    return concurrency_run_workers($commands, concurrency_worker_environment($config));
 }
 
 /**
+ * @param  list<array<string, mixed>>  $results
  * @return list<string>
  */
 function verifyScenario(Event $event, array $results, bool $paid): array
@@ -169,12 +132,12 @@ function verifyScenario(Event $event, array $results, bool $paid): array
     $unexpected = [];
 
     foreach ($results as $result) {
-        if (str_starts_with($result, 'OK:')) {
+        if (($result['result'] ?? null) === 'OK') {
             $success++;
-        } elseif (str_starts_with($result, 'REJECTED:409:')) {
+        } elseif (($result['result'] ?? null) === 'REJECTED' && ($result['status'] ?? null) === 409) {
             $rejected++;
         } else {
-            $unexpected[] = $result;
+            $unexpected[] = json_encode($result);
         }
     }
 
@@ -244,6 +207,9 @@ function verifyScenario(Event $event, array $results, bool $paid): array
         $failures[] = 'Negative inventory detected.';
     }
 
+    $startedAt = min(array_map(static fn (array $result) => $result['started_at'] ?? INF, $results));
+    $finishedAt = max(array_map(static fn (array $result) => $result['finished_at'] ?? 0, $results));
+
     printf(
         "Mode: %s | Attempts: %d | Success: %d | Rejected (409): %d\n",
         $paid ? 'paid' : 'free',
@@ -260,6 +226,7 @@ function verifyScenario(Event $event, array $results, bool $paid): array
         $tickets,
         $payments,
     );
+    printf("Worker window: %.3fs (all workers released by one barrier)\n", $finishedAt - $startedAt);
 
     return $failures;
 }
@@ -272,10 +239,10 @@ foreach ([true, false] as $paid) {
     echo 'Starting '.ATTEMPTS.' simultaneous registration attempts for '.CAPACITY.' tickets...'."\n";
 
     $startedAt = microtime(true);
-    $results = runWorkers($event->id, $userIds);
+    $results = runWorkers($event->id, $userIds, $config);
     $elapsed = microtime(true) - $startedAt;
 
-    printf("Elapsed: %.2fs\n", $elapsed);
+    printf("Elapsed wall time: %.2fs\n", $elapsed);
 
     foreach (verifyScenario($event, $results, $paid) as $failure) {
         $allFailures[] = ($paid ? '[paid] ' : '[free] ').$failure;
@@ -283,18 +250,8 @@ foreach ([true, false] as $paid) {
 }
 
 DB::disconnect();
-
-try {
-    $cleanupPdo = new PDO(
-        "mysql:host={$host};port={$port}",
-        $username,
-        $password,
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-    );
-    $cleanupPdo->exec('DROP DATABASE IF EXISTS `'.DATABASE.'`');
-} catch (Throwable $exception) {
-    fwrite(STDERR, 'Cleanup warning: '.$exception->getMessage()."\n");
-}
+concurrency_drop_database($config);
+$databaseCreated = false;
 
 if ($allFailures !== []) {
     fwrite(STDERR, "\nFAILED\n");

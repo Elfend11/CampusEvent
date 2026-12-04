@@ -1,0 +1,145 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import api from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
+import { mountRoute } from '@/__tests__/helpers'
+import EventDetailView from '@/views/events/EventDetailView.vue'
+
+vi.mock('@/services/api', () => ({
+  default: {
+    get: vi.fn(),
+    post: vi.fn(),
+  },
+}))
+
+const future = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString()
+const past = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString()
+
+function event(overrides = {}) {
+  return {
+    id: 1,
+    title: 'Workshop UI Kampus',
+    description: 'Belajar merancang antarmuka.',
+    status: 'PUBLISHED',
+    category: 'Workshop',
+    location: 'Lab 3',
+    event_start: future(24),
+    event_end: future(27),
+    registration_start: past(24),
+    registration_end: future(12),
+    capacity: 10,
+    available_quota: 3,
+    ticket_price: 0,
+    is_free: true,
+    organization: { name: 'BEM Kampus' },
+    ...overrides,
+  }
+}
+
+function mockEvent(eventPayload, registrations = []) {
+  api.get.mockImplementation((url) => {
+    if (url === '/events/1') {
+      return Promise.resolve({ data: { data: eventPayload } })
+    }
+
+    if (url === '/registrations') {
+      return Promise.resolve({ data: { data: registrations } })
+    }
+
+    return Promise.reject(new Error(`Unexpected GET ${url}`))
+  })
+}
+
+function withUser(roles) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const auth = useAuthStore()
+  auth.user = { id: 7, name: 'Pengguna', roles }
+  auth.initialized = true
+
+  return pinia
+}
+
+describe('EventDetailView', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('shows current quota and registers a student for a free event', async () => {
+    mockEvent(event())
+    const pinia = withUser(['STUDENT'])
+    const { wrapper } = await mountRoute(EventDetailView, '/events/1', pinia)
+
+    expect(wrapper.text()).toContain('3 dari 10 tersisa')
+    expect(wrapper.find('[role="progressbar"]').attributes('aria-valuenow')).toBe('70')
+
+    api.post.mockResolvedValueOnce({
+      data: {
+        data: {
+          id: 11,
+          status: 'CONFIRMED',
+          ticket: { id: 21, status: 'ACTIVE', ticket_code: 'TCK-11' },
+          ticket_token: 'tok-123',
+        },
+      },
+    })
+
+    const registerButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Daftar sekarang'))
+
+    expect(registerButton).toBeTruthy()
+    await registerButton.trigger('click')
+    await flushPromises()
+
+    expect(api.post).toHaveBeenCalledWith('/registrations', { event_id: 1 })
+    expect(wrapper.text()).toContain('Pendaftaran berhasil')
+    expect(wrapper.text()).toContain('tok-123')
+    expect(wrapper.text()).toContain('Tiket Anda sudah aktif')
+
+    wrapper.unmount()
+  })
+
+  it('explains that registration is closed when quota is exhausted', async () => {
+    mockEvent(event({ available_quota: 0 }))
+    const pinia = withUser(['STUDENT'])
+    const { wrapper } = await mountRoute(EventDetailView, '/events/1', pinia)
+
+    expect(wrapper.text()).toContain('Kuota tiket sudah habis.')
+    expect(wrapper.text()).not.toContain('Daftar sekarang')
+
+    wrapper.unmount()
+  })
+
+  it('does not offer registration to non-student accounts', async () => {
+    mockEvent(event())
+    const pinia = withUser(['ORGANIZATION_ADMIN'])
+    const { wrapper } = await mountRoute(EventDetailView, '/events/1', pinia)
+
+    expect(wrapper.text()).toContain('role mahasiswa (STUDENT)')
+    expect(wrapper.text()).not.toContain('Daftar sekarang')
+
+    wrapper.unmount()
+  })
+
+  it('shows an active reservation countdown and payment link', async () => {
+    mockEvent(event({ ticket_price: 25000, is_free: false }), [
+      {
+        id: 12,
+        status: 'PENDING',
+        expires_at: future(0.1),
+        payment: { id: 31 },
+        ticket: null,
+      },
+    ])
+    const pinia = withUser(['STUDENT'])
+    const { wrapper } = await mountRoute(EventDetailView, '/events/1', pinia)
+
+    expect(wrapper.text()).toContain('Reservasi aktif')
+    expect(wrapper.text()).toContain('Bayar sekarang')
+
+    wrapper.unmount()
+  })
+})
