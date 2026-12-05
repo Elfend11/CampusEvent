@@ -1194,7 +1194,7 @@ AI tidak boleh mengubah kebutuhan atau arsitektur secara sepihak.
 | 1.1 | Task 7.4 | Retry pembayaran dan idempotency | F-08 |
 | 1.1 | Task 9.1, 9.2 | Pemeriksaan penugasan petugas | F-03 |
 | 1.2 | Tahap 1 | Security hardening, verifikasi email OTP, backfill akun lama, dan proteksi data petugas | F-14, F-15 |
-| 1.3 | Task 1.3 / PHP runtime | Amend baseline F-10 PHP 8.3.x menjadi 8.2+ agar sesuai constraint `composer.json` (`^8.2`) dan minimum dependency; backend suite lulus pada PHP 8.5.5, PHP 8.2/8.3 belum diuji terpisah, workflow CI memakai PHP 8.5 dan belum dijalankan | Tindak lanjut audit 2026-12-02; validasi test lokal |
+| 1.3 | Task 1.3 / PHP runtime | Amend baseline F-10 PHP 8.3.x menjadi 8.2+ agar sesuai constraint `composer.json` (`^8.2`) dan minimum dependency; backend suite lulus pada PHP 8.5.5, PHP 8.2/8.3 belum diuji terpisah, workflow CI memakai PHP 8.5; kemudian dijalankan untuk `b4e0736` (2026-12-05) dan sukses | Tindak lanjut audit 2026-12-02; validasi test lokal |
 
 ---
 
@@ -1319,9 +1319,10 @@ Gunakan status berikut untuk memantau perkembangan:
   - `php tests/Concurrency/run_checkin.php` (20 concurrent scans, 1 attendance)
   - `php tests/Concurrency/run_expiry.php` (10 concurrent expiration processes, 1 release each)
   - `php tests/Concurrency/run_capacity.php` (concurrent registrations vs. capacity updates)
-- Full backend suite: 122 tests, 628 assertions (snapshot historis Tahap 11). Verifikasi terbaru 2026-12-04 setelah audit: **180 tests, 994 assertions** pada MySQL InnoDB.
-- Frontend tests: **36 tests** di 9 file melalui `npm test` (Vitest + Vue Test Utils).
+- Full backend suite: 122 tests, 628 assertions (snapshot historis Tahap 11). Verifikasi 2026-12-05: **181 tests, 1014 assertions** pada MySQL InnoDB.
+- Frontend tests: **38 tests** di 10 file melalui `npm test` (Vitest + Vue Test Utils).
 - Frontend production build: `npm run build` successful.
+- Panduan demo final dan skenario presentasi: `docs/DEMO.md`.
 
 ### Final Review Fixes
 
@@ -1355,7 +1356,7 @@ Bukti pengujian:
 - `php artisan test --filter=EmailVerificationTest` — 14 tests, 99 assertions.
 - `php artisan test --filter=AuthenticationTest` — 10 tests, 42 assertions.
 - `php artisan test --filter=EventManagementTest` — 19 tests, 55 assertions.
-- Full backend suite — 137 tests, 727 assertions (snapshot saat Tahap 1). Verifikasi terbaru 2026-12-04: 180 tests, 994 assertions.
+- Full backend suite — 137 tests, 727 assertions (snapshot saat Tahap 1). Verifikasi lanjutan 2026-12-05: 181 tests, 1014 assertions (lihat Tahap 5–6).
 - Frontend production build — `npm run build` berhasil.
 
 Migration baru:
@@ -1409,9 +1410,9 @@ Status: **AWAITING USER REVIEW**. Tidak ada perubahan requirement bisnis, alur r
 - [x] `composer audit` bersih setelah pembaruan.
 - [x] Menyelaraskan requirement PHP: `composer.json` memakai `^8.2` sesuai Laravel 12/Sanctum/PHPUnit/Symfony 7.4; dokumentasi menyebut PHP 8.2+ dan runtime yang diverifikasi adalah PHP 8.5.5.
 - [x] Mengganti README scaffold backend/frontend dengan panduan setup, environment, database, migrasi, seeding, test, dan build yang sesuai repository.
-- [x] Menambahkan `.github/workflows/ci.yml` untuk backend test + Composer audit (MySQL 8) dan frontend build. Workflow belum pernah dijalankan di GitHub Actions.
+- [x] Menambahkan `.github/workflows/ci.yml` untuk backend test + Composer audit (MySQL 8) dan frontend build. Per 2026-12-05 workflow sudah dijalankan untuk `b4e0736` dan sukses (lihat Tahap 6).
 - [x] Menambahkan `docs/DEPLOYMENT.md` berisi checklist HTTPS/trusted proxy, cookie/Sanctum, secret, migrasi, scheduler/queue, backup/restore, monitoring, dan rollback. Deployment production belum dilakukan.
-- [ ] Menjalankan workflow CI pertama kali dan mencatat hasilnya.
+- [x] Menjalankan workflow CI pertama kali dan mencatat hasilnya — selesai untuk `b4e0736` pada 2026-12-05; run push `47331516237` dan pull request `47331749968` sukses (lihat Tahap 6).
 - [ ] Menetapkan lisensi proyek dan kebijakan privasi/retensi data (keputusan pemilik data).
 
 Bukti pengujian tindak lanjut: `composer audit` tanpa advisory, seluruh backend test lulus, dan `npm run build` lulus (angka aktual dicatat pada laporan sesi/`docs/PORTFOLIO.md`).
@@ -1441,6 +1442,46 @@ Bukti verifikasi 2026-12-04:
 - `npm run build` — berhasil.
 - `composer audit` — 0 advisory.
 - Runner concurrency: `run.php`, `run_payment.php`, `run_expiry.php`, `run_checkin.php`, dan `run_capacity.php` semuanya PASS pada MySQL 8.0.30 InnoDB; tidak ada database `campusevent_test_*` yang tersisa dan database development tidak disentuh.
+
+---
+
+### Tahap 5 — Verifikasi Laporan CIO dan Regresi Penuh (2026-12-05)
+
+Status: **SELESAI UNTUK FULL PHPUNIT DAN VERIFIKASI CI**. Tidak ada perubahan kode, fitur, role, atau alur bisnis; pekerjaan hanya berupa verifikasi.
+
+- [x] Memastikan test backend memakai database terisolasi `campusevent_test`, bukan database development `campusevent`.
+- [x] Menjalankan `php artisan test --filter=ReportTest` — **11 tests, 99 assertions lulus**.
+- [x] Menjalankan full backend suite melalui PHPUnit — **181 tests, 1014 assertions lulus**.
+- [x] Menjalankan `npm test` di `frontend/` — **38 tests lulus di 10 file**.
+- [x] Menjalankan `npm run build` di `frontend/` — **416 modul** berhasil ditransformasi tanpa error.
+- [x] Menjalankan PHP lint pada `EventPolicy.php`, `ReportService.php`, `ReportController.php`, dan `ReportTest.php` — lulus.
+- [x] Memastikan database development tidak berubah (6 user, 22 event, 1 registrasi, 1 payment, 1 ticket sebelum dan sesudah test) dan `campusevent_test` kembali kosong.
+- [x] Memverifikasi workflow CI untuk `b4e0736`: run push `47331516237` dan run pull request `47331749968` sukses; job backend dan frontend sama-sama lulus.
+- [ ] Workflow CI untuk commit dokumentasi baru ini belum berjalan karena perubahan belum di-commit/di-push oleh pemilik proyek.
+
+Catatan: runner konkuren proses-level (`tests/Concurrency/run*.php`) tidak dijalankan ulang pada sesi ini karena berada di luar `php artisan test` dan melibatkan database sementara. Bukti PASS 2026-12-04 di Tahap 4 menjadi rujukan saat itu; verifikasi ulang dicatat di Tahap 6.
+
+---
+
+### Tahap 6 — Checkpoint 003: Verifikasi Concurrency Proses-Level (2026-12-05)
+
+Status: **SELESAI UNTUK BUKTI LOKAL; CI MENUNGGU PUSH**. Tidak ada perubahan fitur, role, alur bisnis, atau skema database; perubahan hanya pada harness verifikasi concurrency.
+
+- [x] Meninjau kelima runner (`run.php`, `run_payment.php`, `run_expiry.php`, `run_checkin.php`, `run_capacity.php`) dan worker-nya: nama database unik, allowlist, guard nama terlindungi, loopback-only, guard `APP_ENV`, dan drop hanya database yang dibuat.
+- [x] Mereproduksi kegagalan barrier intermiten (`Workers did not reach the start barrier in time`, exit 2) yang meninggalkan gate dan worker yatim.
+- [x] Memperbaiki `tests/Concurrency/support/concurrency.php`: deteksi worker keluar sebelum barrier via `proc_get_status()`, laporkan exit code/stdout/stderr anak, dan selalu bersihkan worker serta gate pada sukses maupun gagal. Assertion runner tidak diubah.
+- [x] Menjalankan `run.php` — paid 5 sukses/95 ditolak (`reserved=5`, `sold=0`), free 5 sukses/95 ditolak (`sold=5`, 5 tiket).
+- [x] Menjalankan `run_payment.php` — 10 konfirmasi, tepat 1 tiket, `sold=1`, `reserved=0`; PASS berulang (6+ run) setelah perbaikan.
+- [x] Menjalankan `run_expiry.php` — 10 proses, 5 kedaluwarsa, 5 pelepasan kuota, `reserved=0`; PASS berulang (6+ run).
+- [x] Menjalankan `run_checkin.php` — 20 percobaan, 1 sukses, 19 ditolak (409), 1 attendance, tiket `USED`.
+- [x] Menjalankan `run_capacity.php` — 40 registrasi + 4 update kapasitas; final run `capacity=8`, `sold=8`, `reserved=0`; invariant terjaga.
+- [x] Menjalankan kelima runner dalam satu urutan bersih; semuanya exit code 0.
+- [x] `php -l` dan `vendor/bin/pint --test` pada harness — lulus.
+- [x] Memastikan database development `campusevent` tidak berubah (6 user, 22 event, 1 registrasi, 1 payment, 1 ticket, 0 attendance) dan tidak ada `campusevent_test_*`, gate, atau worker yang tersisa.
+- [ ] GitHub Actions untuk perubahan checkpoint ini belum berjalan karena belum di-commit/di-push oleh pemilik proyek.
+- [x] CI commit `b4e0736` tetap terverifikasi: run push `47331516237` dan run pull request `47331749968` sukses (backend dan frontend).
+
+Bukti lokal lengkap ada di `docs/PORTFOLIO.md` §13. Bukti lokal ini bukan bukti CI sampai perubahan di-push dan workflow berjalan.
 
 ---
 

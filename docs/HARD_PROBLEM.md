@@ -79,7 +79,7 @@ processes (not SQLite, not mocks).
 | 10 concurrent confirmations of the same payment | `php tests/Concurrency/run_payment.php` | all 10 idempotent OK; exactly 1 ticket, `sold_count=1`, `reserved_count=0`, payment `PAID` |
 | 20 concurrent check-ins of the same token | `php tests/Concurrency/run_checkin.php` | 1 success, 19 rejected (409); 1 attendance row; ticket `USED` |
 | 10 concurrent `registrations:expire` processes over 5 reservations | `php tests/Concurrency/run_expiry.php` | 5 expired, exactly 5 quota releases, `reserved_count=0`, never negative, 0 tickets |
-| Concurrent registrations vs. capacity updates | `php tests/Concurrency/run_capacity.php` | 40 attempts: 5 registrations OK, 2 capacity updates OK, 37 rejected; final `capacity=8`, `sold_count=5`, `reserved_count=0`; invariant held |
+| Concurrent registrations vs. capacity updates | `php tests/Concurrency/run_capacity.php` | 40 registrations + 4 capacity updates: e.g. 8 registrations OK, 1 capacity update OK, 35 rejected; final `capacity=8`, `sold_count=8`, `reserved_count=0`; counts vary per run, invariant always held |
 
 ### ACID rollback evidence (feature tests)
 
@@ -96,6 +96,9 @@ payment confirmation.
 ---
 
 ## 3. How to Reproduce
+
+For a full presentation walkthrough (happy path, payment, check-in, quota exhaustion,
+and the 100-request scenario), see `docs/DEMO.md`.
 
 ```bash
 cd backend
@@ -118,6 +121,13 @@ created. The runner refuses to touch a database name that does not match its
 or the `mysql` CI service alias, requires `APP_ENV` to be `local`, `testing`, or `ci`,
 never runs `DROP DATABASE IF EXISTS`, and does not modify the development database. A
 non-zero exit code means an invariant was violated.
+
+The shared barrier harness (`support/concurrency.php`) polls `proc_get_status()` while
+waiting for workers. If a worker exits before reaching the barrier, the runner reports that
+worker's exit code and stdout/stderr instead of waiting for the full timeout, then terminates
+the remaining workers and removes the gate directory. This keeps a failed run diagnosable and
+prevents stale gates or orphaned workers from affecting the next run. A successful run cleans
+up the same way.
 
 ---
 

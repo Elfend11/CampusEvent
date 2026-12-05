@@ -4,7 +4,7 @@ Integrated Campus Event & Ticketing Management System.
 
 - `backend/` — Laravel 12 REST API (PHP 8.2+, MySQL InnoDB, Sanctum cookie-based SPA auth)
 - `frontend/` — Vue.js 3 + Vite + Pinia + Axios
-- `docs/` — REQUIREMENTS, ARCHITECTURE, RULES, TASKS, PORTFOLIO, DEPLOYMENT
+- `docs/` — REQUIREMENTS, ARCHITECTURE, RULES, TASKS, HARD_PROBLEM, DEMO, PORTFOLIO, DEPLOYMENT
 
 ## Requirements
 
@@ -141,7 +141,7 @@ php artisan test
 
 These tests run against a real MySQL InnoDB database and spawn concurrent OS
 processes. See `docs/HARD_PROBLEM.md` for the full diagnostic and measured
-evidence.
+evidence, and `docs/DEMO.md` for a presentation-ready walkthrough.
 
 ```sh
 cd backend
@@ -205,8 +205,10 @@ request:
   MySQL 8 service;
 - frontend: `npm ci --legacy-peer-deps`, `npm test`, and `npm run build`.
 
-The workflow is configuration only; it has not been executed by this audit.
-Confirm the first run in GitHub Actions before treating it as evidence.
+The workflow has been executed successfully on GitHub Actions for commit
+`b4e0736` (push run `47331516237` and pull-request run `47331749968`, both jobs
+succeeded). Confirm the latest run in GitHub Actions before treating it as
+evidence for newer commits.
 
 ## Deployment
 
