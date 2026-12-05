@@ -39,14 +39,23 @@ Branch: `docs/architecture-amendment`
 ## Verifikasi aktual sesi ini
 
 - `npm run build` di `frontend`: lulus (416 modul, tanpa error).
-- `npm test` di `frontend` (tindak lanjut 2026-12-04): **36 tests lulus** di 9 file dengan Vitest + Vue Test Utils, mencakup utility, auth store, router guard, countdown, event detail, payment, ticket, dan check-in.
-- `php artisan test` di `backend`: snapshot sesi UI **140 passed (737 assertions)**. Tindak lanjut 2026-12-04: **180 tests, 994 assertions lulus**, termasuk RegistrationTest, PaymentTest, TicketTest, CheckInTest, ReportTest, EventManagementTest, invariant inventori, dan tes integrasi/keamanan.
+- `npm test` di `frontend` (tindak lanjut 2026-12-04): **36 tests lulus** di 9 file dengan Vitest + Vue Test Utils, mencakup utility, auth store, router guard, countdown, event detail, payment, ticket, dan check-in. Verifikasi 2026-12-05: **38 tests lulus di 10 file**.
+- `php artisan test` di `backend`: snapshot sesi UI **140 passed (737 assertions)**. Tindak lanjut 2026-12-04: **180 tests, 994 assertions lulus**, termasuk RegistrationTest, PaymentTest, TicketTest, CheckInTest, ReportTest, EventManagementTest, invariant inventori, dan tes integrasi/keamanan. Verifikasi lanjutan 2026-12-05 setelah perubahan laporan CIO: `php artisan test --filter=ReportTest` — **11 tests, 99 assertions lulus**, lalu full backend suite — **181 tests, 1014 assertions lulus** pada database terisolasi `campusevent_test`.
 - Browser lokal: homepage publik, discovery, detail event terbuka/tertutup, login/register, dashboard SUPER_ADMIN dan STUDENT, manajemen event, organisasi, laporan, registrasi, pembayaran pending/lunas/gagal, daftar tiket, detail tiket, dan check-in diperiksa.
 - Perilaku role pada event terbuka: pengunjung melihat `Masuk untuk mendaftar`; admin tanpa `STUDENT` mendapat pesan role tanpa tombol daftar; mahasiswa melihat `Daftar sekarang`.
 - Responsif: tidak ada horizontal overflow pada 360, 390, 768, 1366, dan 1440 px; drawer mobile dan menu akun berfungsi.
 - Console: hanya probe sesi guest `401` yang wajar di homepage; tidak ada error aplikasi.
 - Data sementara untuk pratinjau pembayaran/tiket sudah dibersihkan (registrasi, pembayaran, tiket, dan counter event dikembalikan), dan password akun uji sudah dipulihkan ke hash asli.
 - `git status`/`git diff` diperiksa; seluruh perubahan tetap sebagai worktree belum di-commit.
+
+## Verifikasi concurrency terkini (2026-12-05)
+
+Checkpoint 003 menjalankan ulang seluruh runner proses-level pada database sementara terisolasi. Tidak ada perubahan UI pada sesi ini; catatan ditambahkan agar status verifikasi tidak merujuk hasil lama.
+
+- Kelima runner (`run.php`, `run_payment.php`, `run_expiry.php`, `run_checkin.php`, `run_capacity.php`) PASS, termasuk satu urutan bersih dengan exit code 0 untuk semuanya. Tidak ada overselling, tiket ganda, check-in ganda, atau kuota negatif.
+- Harness `tests/Concurrency/support/concurrency.php` diperbaiki agar melaporkan worker yang keluar sebelum barrier dan selalu membersihkan worker/gate; kegagalan barrier intermiten tidak lagi meninggalkan proses yatim. Assertion runner tidak diubah.
+- Database development `campusevent` tidak berubah (6 user, 22 event, 1 registrasi, 1 payment, 1 ticket, 0 attendance) dan tidak ada database/gate/proses sementara yang tersisa.
+- Bukti lokal lengkap dan status CI ada di `docs/PORTFOLIO.md` §13. CI untuk perubahan checkpoint ini belum berjalan karena belum di-push; CI `b4e0736` (run `47331516237`/`47331749968`) tetap yang terverifikasi.
 
 ## Lanjutkan di OpenCode
 

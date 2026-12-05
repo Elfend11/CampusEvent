@@ -238,6 +238,11 @@ function concurrency_emit(array $payload): void
  * Start all worker processes, wait until every worker is ready, release them
  * together, then collect their JSON results.
  *
+ * A worker that exits before the barrier is reported with its stderr instead
+ * of waiting for the full timeout. The gate directory and child processes are
+ * always cleaned up, including on failure, so later runs cannot inherit
+ * orphaned workers or stale ready files.
+ *
  * @param  list<list<string>>  $commands
  * @param  array<string, string>  $environment
  * @return list<array<string, mixed>>
@@ -266,6 +271,7 @@ function concurrency_run_workers(array $commands, array $environment): array
         $process = proc_open($command, $descriptors, $pipes, __DIR__, $workerEnvironment);
 
         if (! is_resource($process)) {
+            concurrency_cleanup_workers($processes, $gate);
             concurrency_fail('Failed to start worker '.$index.'.');
         }
 
@@ -273,13 +279,44 @@ function concurrency_run_workers(array $commands, array $environment): array
     }
 
     $readyDeadline = microtime(true) + 180;
+    $failedWorkers = [];
 
     while (count(glob($gate.DIRECTORY_SEPARATOR.'ready-*') ?: []) < count($commands)) {
-        if (microtime(true) > $readyDeadline) {
-            foreach ($processes as $worker) {
-                proc_terminate($worker['process']);
+        foreach ($processes as $index => $worker) {
+            $status = proc_get_status($worker['process']);
+
+            if ($status['running']) {
+                continue;
             }
 
+            $failedWorkers[$index] = [
+                'exit_code' => $status['exitcode'],
+                'stdout' => trim((string) stream_get_contents($worker['pipes'][1])),
+                'stderr' => trim((string) stream_get_contents($worker['pipes'][2])),
+            ];
+        }
+
+        if ($failedWorkers !== []) {
+            $details = [];
+
+            foreach ($failedWorkers as $index => $worker) {
+                $detail = 'worker '.$index.' exited with code '.$worker['exit_code'];
+
+                if ($worker['stderr'] !== '') {
+                    $detail .= ': '.$worker['stderr'];
+                } elseif ($worker['stdout'] !== '') {
+                    $detail .= ': '.$worker['stdout'];
+                }
+
+                $details[] = $detail;
+            }
+
+            concurrency_cleanup_workers($processes, $gate);
+            concurrency_fail('Worker process failed before the start barrier: '.implode(' | ', $details));
+        }
+
+        if (microtime(true) > $readyDeadline) {
+            concurrency_cleanup_workers($processes, $gate);
             concurrency_fail('Workers did not reach the start barrier in time.');
         }
 
@@ -303,13 +340,44 @@ function concurrency_run_workers(array $commands, array $environment): array
         $results[] = $result;
     }
 
+    concurrency_cleanup_gate($gate);
+
+    return $results;
+}
+
+/**
+ * Terminate and close every worker, then remove the rendezvous directory.
+ *
+ * @param  array<int, array{process: resource, pipes: array<int, resource>}>  $processes
+ */
+function concurrency_cleanup_workers(array $processes, string $gate): void
+{
+    foreach ($processes as $worker) {
+        if (is_resource($worker['process'])) {
+            @proc_terminate($worker['process']);
+        }
+
+        foreach ($worker['pipes'] as $pipe) {
+            if (is_resource($pipe)) {
+                @fclose($pipe);
+            }
+        }
+
+        if (is_resource($worker['process'])) {
+            @proc_close($worker['process']);
+        }
+    }
+
+    concurrency_cleanup_gate($gate);
+}
+
+function concurrency_cleanup_gate(string $gate): void
+{
     foreach (glob($gate.DIRECTORY_SEPARATOR.'*') ?: [] as $file) {
         @unlink($file);
     }
 
     @rmdir($gate);
-
-    return $results;
 }
 
 /**
