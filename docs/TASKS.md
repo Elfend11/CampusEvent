@@ -4,8 +4,8 @@
 **Project:** CampusEvent  
 **Project Name:** Integrated Campus Event & Ticketing Management System  
 **Document:** Development Roadmap & AI Execution Plan  
-**Version:** 1.3<br>
-**Status:** Awaiting User Review (Amendment 3)<br>
+**Version:** 1.6<br>
+**Status:** Approved Product Scope Baseline; Implementation Pending<br>
 **Development Strategy:** Sequential Task Execution  
 **Primary Objective:** Membangun sistem manajemen event dan tiket kampus secara bertahap, terstruktur, teruji, dan sesuai dengan seluruh dokumentasi proyek.
 
@@ -341,6 +341,8 @@ Bukti Phase 02:
 
 **Objective:** Membangun autentikasi dan pembatasan hak akses pengguna.
 
+**Status desain saat ini:** Task di bawah mencatat pekerjaan historis. Pemetaan target adalah Admin platform → `SUPER_ADMIN`; User → akun umum (signup teknis saat ini menggunakan `STUDENT`); CIO → relasi pengelolaan organisasi; Staff → assignment event `ACCEPTED`. `ORGANIZATION_ADMIN` tidak otomatis menjadi CIO dan `CHECK_IN_OFFICER` tidak otomatis menjadi Staff. Pemetaan record akun lama berstatus **BLOCKED** sampai database aktual diaudit.
+
 ### Tasks
 
 **Task 3.1 — Authentication**
@@ -357,26 +359,26 @@ Mengimplementasikan:
 
 - Pengelolaan data pengguna.
 - Pengelolaan profil.
-- Pengaturan role.
+- Pengaturan role. **LEGACY — NEEDS MIGRATION REVIEW** untuk akun/role yang sudah ada; jangan menambah role organisasi atau Staff secara otomatis.
 - Validasi data pengguna.
 
-**Task 3.3 — RBAC Implementation**
+**Task 3.3 — RBAC Implementation — LEGACY / SUPERSEDED FOR TARGET ACCESS MODEL**
 
 Menerapkan empat aktor utama:
 
-1. Super Admin.
-2. Admin Organisasi.
-3. Petugas Check-in.
-4. Mahasiswa.
+1. Super Admin (`SUPER_ADMIN`; istilah teknis untuk Admin platform).
+2. Admin Organisasi (`ORGANIZATION_ADMIN`; **LEGACY — NEEDS MIGRATION REVIEW**, bukan pemetaan otomatis CIO).
+3. Petugas Check-in (`CHECK_IN_OFFICER`; **LEGACY — NEEDS MIGRATION REVIEW**, bukan pemetaan otomatis Staff).
+4. Mahasiswa (`STUDENT`; role teknis signup historis untuk konteks dasar User, bukan satu-satunya sumber izin).
 
 Satu akun dapat memiliki lebih dari satu role. Hak akses mahasiswa tetap tersedia meskipun akun memiliki role pengelola.
 
-**Task 3.4 — Authorization**
+**Task 3.4 — Authorization — LEGACY / NEEDS MIGRATION REVIEW**
 
 - Membuat middleware atau mekanisme authorization.
 - Membatasi akses endpoint berdasarkan role.
-- Memastikan admin organisasi hanya mengakses organisasi yang tercatat pada `organization_members`.
-- Membatasi petugas check-in pada event yang tercatat pada `event_officers`.
+- Memastikan role `ORGANIZATION_ADMIN` hanya mengakses organisasi yang tercatat pada `organization_members` (**legacy; verifikasi/migrasikan relasi sebelum diperlakukan sebagai CIO**).
+- Membatasi role `CHECK_IN_OFFICER` pada event yang tercatat pada `event_officers` (**legacy; verifikasi/migrasikan assignment sebelum diperlakukan sebagai Staff**).
 - Memastikan mahasiswa tidak dapat mengakses fungsi administrasi.
 - Memastikan penentuan role tidak bergantung pada data yang dikirim frontend.
 
@@ -407,6 +409,8 @@ Satu akun dapat memiliki lebih dari satu role. Hak akses mahasiswa tetap tersedi
 - [x] Pengguna tidak dapat mengakses resource tanpa izin.
 - [x] Pengujian autentikasi dan authorization berhasil.
 
+Catatan: checkbox Phase 03 merekam penyelesaian historis untuk model saat itu, bukan bukti bahwa `ORGANIZATION_ADMIN`/`CHECK_IN_OFFICER` memenuhi model target. Pemetaan aktual tetap **BLOCKED** hingga audit database.
+
 Bukti Phase 03:
 
 - `backend/app/Http/Controllers/Api/V1/AuthController.php`; `AuthenticationTest.php` (20 tests), `UserManagementTest.php` (8 tests), dan `EmailVerificationTest.php` (14 tests).
@@ -424,7 +428,7 @@ Bukti Phase 03:
 
 **Task 4.1 — Organization API**
 
-- Membuat organisasi.
+- Membuat organisasi secara langsung oleh Admin. **LEGACY — SUPERSEDED:** target organisasi baru hanya dibuat/diaktifkan melalui approval pengajuan User.
 - Melihat daftar organisasi.
 - Melihat detail organisasi.
 - Memperbarui organisasi.
@@ -434,7 +438,7 @@ Bukti Phase 03:
 
 - Menghubungkan pengguna dengan organisasi.
 - Mengelola anggota organisasi.
-- Mengatur role anggota sesuai kebutuhan.
+- Mengatur role anggota sesuai kebutuhan. **NEEDS MIGRATION REVIEW** untuk memastikan role organisasi legacy tidak dipakai sebagai pengganti relasi CIO.
 - Memeriksa hak akses pengelolaan organisasi.
 
 **Task 4.3 — Frontend Organization Management**
@@ -443,14 +447,14 @@ Membuat halaman:
 
 - Daftar organisasi.
 - Detail organisasi.
-- Form tambah organisasi.
+- Form tambah organisasi langsung. **LEGACY — SUPERSEDED:** alur target menggunakan formulir pengajuan User dan review Admin.
 - Form edit organisasi.
 - Pengelolaan anggota.
 
 **Task 4.4 — Organization Authorization Testing**
 
-- Menguji akses Super Admin.
-- Menguji akses Admin Organisasi.
+- Menguji akses Super Admin. **LEGACY — NEEDS MIGRATION REVIEW** terhadap batas Admin platform.
+- Menguji akses Admin Organisasi. **LEGACY — NEEDS MIGRATION REVIEW**, bukan pengujian pengganti otorisasi CIO.
 - Menguji akses pengguna dari organisasi lain.
 - Memastikan data organisasi tidak dapat dimodifikasi tanpa izin.
 
@@ -468,6 +472,8 @@ Membuat halaman:
 - [x] Anggota dapat dikelola.
 - [x] Pembatasan akses organisasi berjalan.
 - [x] Pengujian CRUD dan authorization berhasil.
+
+Catatan: checkbox dan bukti Phase 04 merekam penyelesaian historis. Direct-create Admin dan form tambah organisasi ditandai **SUPERSEDED**; alur target adalah pengajuan User dan approval Admin pada Phase 13–15.
 
 Bukti Phase 04:
 
@@ -1180,6 +1186,219 @@ Bukti Phase 11:
 
 ---
 
+# 3.1 APPROVED PRODUCT SCOPE — IMPLEMENTATION ROADMAP
+
+Phase 01–11 and their evidence record the earlier implementation baseline. They do not prove implementation of the subsequently approved D-01–D-10 scope below. Role names used in those historical phases (including Super Admin, Admin Organisasi, Petugas Check-in, and Mahasiswa) are legacy implementation terminology, not automatic equivalents for target contexts Admin, CIO, Staff, and User. Existing transaction, locking, inventory, expiry, idempotency, and overselling protections remain required and must be preserved while implementing these phases.
+
+Setiap phase berikut berstatus awal belum dikerjakan, kecuali Phase 19 yang diblokir oleh kebutuhan verifikasi database. Tidak ada migration atau pemetaan data legacy yang boleh dibuat sebelum blocker tersebut diselesaikan.
+
+## PHASE 12 — ORGANIZATION STATUS LIFECYCLE (D-01)
+
+**Status:** NOT STARTED
+**Dependency:** Tidak ada.
+
+### Task 12.1 — Enforce Organization Status Rules
+
+- Implementasikan transisi `ACTIVE`, `INACTIVE`, dan `SUSPENDED` beserta pencatatan aktor, alasan, dan waktu.
+- Blokir publikasi event dan registrasi baru untuk organisasi nonaktif.
+- Pertahankan histori transaksi/tiket; jangan otomatis membatalkan tiket terkonfirmasi karena status organisasi berubah.
+- Izinkan check-in tiket terkonfirmasi kecuali event dibatalkan.
+
+**Acceptance Criteria:**
+- [ ] Transisi status hanya dapat dilakukan oleh Admin dan seluruh perubahan tercatat.
+- [ ] Organisasi `INACTIVE`/`SUSPENDED` tidak menerima registrasi baru dan event publiknya tidak ditampilkan.
+- [ ] Data histori tidak dihapus; tiket terkonfirmasi tetap dapat check-in selama event tidak dibatalkan.
+- [ ] Test mencakup transisi status, akses, registrasi, publikasi, dan check-in.
+
+## PHASE 13 — ORGANIZATION APPLICATION (D-02)
+
+**Status:** NOT STARTED
+**Dependency:** Tidak ada.
+
+### Task 13.1 — Submit Formal or Community Application
+
+- Sediakan pengajuan untuk organisasi formal maupun komunitas umum.
+- Minta informasi organisasi dan representasi pemohon yang berwenang.
+- Jangan mewajibkan upload dokumen pada proses dasar.
+- Pemohon tetap menjadi User biasa selama belum disetujui.
+
+**Acceptance Criteria:**
+- [ ] Kedua jenis organisasi dapat mengajukan dengan validasi backend.
+- [ ] Upload dokumen bukan prasyarat pengajuan.
+- [ ] Pengajuan tidak memberikan hak CIO sebelum approval.
+- [ ] Test mencakup input valid, invalid, dan otorisasi.
+
+## PHASE 14 — APPLICATION UNIQUENESS AND HISTORY (D-03)
+
+**Status:** NOT STARTED
+**Dependency:** Phase 13.
+
+### Task 14.1 — Enforce Application Lifecycle Constraints
+
+- Batasi maksimal satu pengajuan `PENDING` untuk organisasi yang sama.
+- Gunakan kandidat kunci Formal `type + normalized_name + normalized_institution`; untuk Komunitas gunakan `type + normalized_name`, dengan kontak sebagai bukti pendukung saja.
+- Normalisasi memakai Unicode NFKC, case-folding, trim, dan whitespace berulang digabung; tanda baca/kata bermakna tidak dihapus.
+- **OPEN PRODUCT DECISION:** komunitas berbeda dapat memiliki nama sama. Sampai pemilik proyek menyetujui pembeda atau alur resolusi, tahan kandidat kedua dan minta resolusi Admin.
+- Target migration menambahkan registry `identity_key`, `UNIQUE(pending_identity_key)`, dan enforced MySQL CHECK (MySQL 8.0.16+) yang mewajibkan row `PENDING` memiliki pending key sama dengan identity key serta row `APPROVED`/`REJECTED` memiliki pending key `NULL`; transaksi mengunci registry key untuk menangani request paralel.
+- Approval/rejection mengubah status dan mengosongkan pending key secara atomik. Pengajuan ditolak tetap tersimpan; pengajuan ulang membuat application row baru.
+- Izinkan User mengajukan organisasi berbeda.
+- Pertahankan histori pengajuan yang ditolak dan dukung pengajuan ulang sesuai status organisasi.
+
+**Acceptance Criteria:**
+- [ ] Pengajuan pending duplikat untuk organisasi yang sama ditolak secara konsisten.
+- [ ] Pengajuan untuk organisasi berbeda oleh User yang sama dapat diproses.
+- [ ] Penolakan tidak menghapus histori; pengajuan ulang tidak menimpa keputusan sebelumnya.
+- [ ] Slot pending dilepas pada keputusan terminal; pengajuan ulang membuat record baru dan mengklaim slot yang sama setelah tersedia.
+- [ ] CHECK dan unique index menolak pending key yang kosong/tidak cocok serta dua aplikasi pending dengan identity key sama.
+- [ ] Test mencakup request bersamaan dan transisi status pengajuan.
+
+## PHASE 15 — ADMIN REVIEW AND CIO APPOINTMENT (D-04)
+
+**Status:** NOT STARTED
+**Dependency:** Phase 13 dan Phase 14.
+
+### Task 15.1 — Approve or Reject Organization Application
+
+- Sediakan review Admin dengan alasan keputusan.
+- Approval membuat atau mengaktifkan organisasi melalui alur pengajuan dan menetapkan pemohon sebagai CIO utama.
+- Hilangkan pembuatan organisasi operasional langsung oleh Admin; organisasi legacy ditangani melalui Phase 19.
+
+**Acceptance Criteria:**
+- [ ] Approval menetapkan tepat satu CIO utama dan mencatat keputusan Admin.
+- [ ] Rejection memerlukan alasan dan mempertahankan histori.
+- [ ] Pengaju tetap User biasa sebelum approval.
+- [ ] Tidak tersedia jalur create manual operasional untuk organisasi baru.
+- [ ] Test mencakup approval, rejection, akses lintas aktor, dan duplikasi.
+
+## PHASE 16 — FORMAL CIO TRANSFER (D-05)
+
+**Status:** NOT STARTED
+**Dependency:** Phase 15.
+
+### Task 16.1 — Request, Accept, and Verify CIO Transfer
+
+- CIO lama memulai transfer; calon CIO menerima atau menolak.
+- Admin memverifikasi dan memutuskan transfer.
+- Sediakan jalur penggantian khusus untuk CIO tidak aktif dengan alasan dan audit.
+- Pertahankan kewenangan CIO lama hingga transfer disetujui dan lakukan pergantian secara atomik.
+
+**Acceptance Criteria:**
+- [ ] Transfer tidak berlaku sebelum calon menerima dan Admin menyetujui.
+- [ ] Hanya ada satu CIO utama aktif setelah keputusan.
+- [ ] Hak CIO lama dicabut bersamaan dengan pemberian hak CIO baru.
+- [ ] Jalur CIO tidak aktif mewajibkan alasan dan audit.
+- [ ] Test mencakup penolakan, approval, race, dan akses sebelum/sesudah transfer.
+
+## PHASE 17 — EVENT STAFF INVITATION LIFECYCLE (D-06)
+
+**Status:** NOT STARTED
+**Dependency:** Phase 15.
+
+### Task 17.1 — Invite and Manage Event Staff
+
+- CIO mengundang akun User yang sudah ada melalui notifikasi aplikasi; expiry tujuh hari.
+- Implementasikan status `PENDING`, `ACCEPTED`, `REJECTED`, `REVOKED`, dan `EXPIRED`.
+- Pertahankan satu row assignment `event_officers` per event/User sesuai constraint unik; **setiap siklus undangan membuat row histori baru** pada target tabel `staff_invitations`.
+- Setelah status terminal, undangan baru memakai row assignment yang ada kembali sebagai `PENDING`, tetapi membuat row undangan baru dengan `invitation_number` baru dan tidak memperbarui/menghapus histori undangan lama. Tolak undangan ulang saat `PENDING` atau `ACCEPTED`.
+- Sinkronkan status `(invitation, assignment)` dalam transaksi yang sama: dibuat `(PENDING, PENDING)`, diterima `(ACCEPTED, ACCEPTED)`, ditolak `(REJECTED, REJECTED)`, expired `(EXPIRED, EXPIRED)`, dan revoke `(REVOKED, REVOKED)`.
+- Saat assignment `ACCEPTED` dicabut, perbarui invitation siklus terkait menjadi `REVOKED` dan append transisi pada `staff_assignment_history`; jangan hapus histori.
+- Hanya assignment dan invitation siklus terkini yang sama-sama `ACCEPTED` memberikan akses ke satu event; invitation terminal tidak memberi akses.
+- Pencabutan harus mencabut satu assignment tanpa mengganggu penugasan pada event lain.
+
+**Acceptance Criteria:**
+- [ ] Invite hanya dapat dilakukan CIO yang berwenang untuk event organisasinya.
+- [ ] Staff harus menerima undangan sebelum memperoleh akses.
+- [ ] Status dan expiry tujuh hari ditegakkan backend.
+- [ ] Tidak ada state invitation/assignment yang tidak sinkron; kegagalan update salah satu row me-rollback transaksi.
+- [ ] Invitation terminal tidak memberi akses dan tidak ada dua assignment untuk event/User yang sama.
+- [ ] Satu User dapat ditugaskan pada beberapa event.
+- [ ] Revoke satu assignment tidak mengubah assignment lain.
+- [ ] Migration target mempertahankan histori undangan lama dan mencegah assignment aktif duplikat.
+- [ ] Test membuktikan pembatasan event untuk seluruh status assignment.
+
+## PHASE 18 — AUTHORIZED REGISTRATION CANCELLATION (D-07)
+
+**Status:** NOT STARTED
+**Dependency:** Phase 12 dan Phase 15.
+
+### Task 18.1 — Implement Scoped Cancellation
+
+- CIO dapat membatalkan registrasi dalam organisasinya dengan alasan.
+- Admin hanya dapat membatalkan sebagai pengecualian beralasan dan ter-audit.
+- User dan Staff tidak dapat membatalkan.
+- Pertahankan mekanisme transaksi, locking, idempotency, expiry, inventory counter, dan pencegahan overselling yang sudah ada.
+- Pembatalan atau expiry mempertahankan row registrasi/payment/ticket lama; tiket lama `VOID` tetap `VOID`. Percobaan ulang setelah `CANCELLED` maupun `EXPIRED` membuat row registrasi baru, dengan payment/ticket baru yang terhubung kepadanya.
+- Status terminal tidak boleh diubah kembali menjadi `PENDING`/`CONFIRMED`; tidak ada reaktivasi row registrasi atau tiket lama. Registrasi baru berhasil menerbitkan ticket dengan ID/kode/token baru; token lama ditolak saat check-in.
+- Target migration mengganti `UNIQUE(event_id, user_id)` dengan generated `active_user_id` dan unique `(event_id, active_user_id)`: nilainya `user_id` untuk `PENDING`/`CONFIRMED`, `NULL` untuk `CANCELLED`/`EXPIRED`. Definisi sintaks target MySQL ada di ARCHITECTURE.md.
+- Pertahankan transaksi, `SELECT FOR UPDATE`, expiry 10 menit, idempotency, inventory counter, dan perlindungan overselling.
+
+**Acceptance Criteria:**
+- [ ] Otorisasi memeriksa kepemilikan organisasi atau hak pengecualian Admin.
+- [ ] Alasan pembatalan tercatat; akses Admin menghasilkan audit trail lengkap.
+- [ ] Pembatalan `PENDING` melepaskan reserved counter tepat satu kali.
+- [ ] Pembatalan `CONFIRMED` melepas sold counter, mempertahankan payment history, dan men-void tiket.
+- [ ] Re-registration setelah `CANCELLED`/`EXPIRED` menghasilkan row baru tanpa mengaktifkan row terminal atau ticket `VOID` lama.
+- [ ] Migration mempertahankan semua histori dan memungkinkan beberapa row terminal tetapi hanya satu row aktif per event/User.
+- [ ] Test mengonfirmasi tidak ada kuota negatif, pelepasan ganda, atau akses lintas organisasi.
+
+## PHASE 19 — VERIFIED LEGACY DATA MAPPING (D-08)
+
+**Status:** BLOCKED
+**Dependency:** Phase 15 dan verifikasi database aktual.
+
+### Task 19.1 — Inventory and Map Legacy Accounts Additively
+
+- Sebelum implementasi, verifikasi database aktual, struktur/isi data legacy, dan sumber bukti pemilik data.
+- Rencanakan migrasi additive dengan rollback dan preservasi data/histori.
+- Jangan otomatis memetakan `ORGANIZATION_ADMIN` menjadi CIO atau `CHECK_IN_OFFICER` menjadi Staff.
+- Terapkan mapping per record hanya setelah relasi dan kewenangan terverifikasi serta disetujui.
+
+**Acceptance Criteria:**
+- [ ] Verifikasi database dan inventarisasi record legacy tersedia dan disetujui.
+- [ ] Mapping per record memiliki bukti organisasi/assignment dan persetujuan yang dapat diaudit.
+- [ ] Tidak ada auto-mapping berbasis nama role saja.
+- [ ] Audit email verification legacy membedakan akun yang sudah dinyatakan terverifikasi dari status yang belum diperiksa; tidak ada klaim blanket atas kondisi database aktual.
+- [ ] Data dan histori lama dipertahankan; rencana rollback diverifikasi sebelum eksekusi.
+- [ ] Status BLOCKED tetap sampai prasyarat database dan persetujuan terpenuhi.
+
+## PHASE 20 — ADMIN PLATFORM DATA BOUNDARIES (D-09)
+
+**Status:** NOT STARTED
+**Dependency:** Phase 12 dan Phase 15.
+
+### Task 20.1 — Enforce Admin Aggregate-Only Access
+
+- Batasi dashboard Admin pada statistik agregat dan metadata organisasi minimum.
+- Tolak akses default ke daftar peserta, data pribadi, transaksi/tiket individu, check-in individu, dan operasi internal organisasi.
+- Jika akses audit khusus diperlukan, wajibkan alasan, ruang lingkup, aktor, waktu, dan catatan akses.
+
+**Acceptance Criteria:**
+- [ ] Endpoint Admin mengembalikan agregat yang disetujui tanpa data peserta/check-in individu.
+- [ ] Perubahan ID organisasi/event tidak memperluas akses.
+- [ ] Akses audit khusus tercatat lengkap dan terbatasi.
+- [ ] Feature tests mencakup endpoint baca serta operasi tulis terkait.
+
+## PHASE 21 — VERIFIED EMAIL CHANGE (D-10)
+
+**Status:** NOT STARTED
+**Dependency:** Tidak ada.
+
+### Task 21.1 — Verify New Email Before Atomic Change
+
+- Minta konfirmasi password dan kirim OTP ke email baru.
+- Pertahankan email lama hingga OTP baru terverifikasi.
+- Setelah validasi, ganti email secara atomik, beri notifikasi ke email lama, dan cabut sesi lain atau wajibkan login ulang.
+- Akun lama yang telah dinyatakan terverifikasi berdasarkan backfill/kebijakan disetujui tetap dapat login tanpa OTP ulang; status record aktual menunggu audit database. Akun baru tetap wajib OTP.
+
+**Acceptance Criteria:**
+- [ ] OTP salah, expired, atau terlalu sering dicoba tidak mengubah email akun.
+- [ ] Email baru diverifikasi sebelum email lama diganti.
+- [ ] Perubahan email atomik dan email lama mendapat notifikasi.
+- [ ] Sesi lain dicabut atau pengguna wajib login ulang.
+- [ ] Test mencakup OTP, expiry, rate limit, atomicity, dan session handling.
+
+---
+
 # 4. GIT & VERSION CONTROL EXECUTION
 
 Pengelolaan Git dilakukan sepanjang proses pengembangan.
@@ -1266,6 +1485,9 @@ AI tidak boleh mengubah kebutuhan atau arsitektur secara sepihak.
 | 1.1 | Task 9.1, 9.2 | Pemeriksaan penugasan petugas | F-03 |
 | 1.2 | Tahap 1 | Security hardening, verifikasi email OTP, backfill akun lama, dan proteksi data petugas | F-14, F-15 |
 | 1.3 | Task 1.3 / PHP runtime | Amend baseline F-10 PHP 8.3.x menjadi 8.2+ agar sesuai constraint `composer.json` (`^8.2`) dan minimum dependency; backend suite lulus pada PHP 8.5.5, PHP 8.2/8.3 belum diuji terpisah, workflow CI memakai PHP 8.5; kemudian dijalankan untuk `b4e0736` (2026-12-05) dan sukses | Tindak lanjut audit 2026-12-02; validasi test lokal |
+| 1.4 | Phase 12–21 | Menambahkan roadmap implementasi terpisah bagi D-01–D-10; database legacy mapping ditandai BLOCKED sampai database aktual diverifikasi | Keputusan produk D-01–D-10 yang disetujui |
+| 1.5 | Phase 03–04, 14, 17–19, 21 | Menandai tugas role/pembuatan organisasi legacy; menambahkan target identity key, histori undangan, constraint registrasi aktif, dan kebijakan akun lama | Review dokumentasi Stage 8 |
+| 1.6 | Phase 03–04, 14, 17–19, 21 | Memperjelas label historis tanpa mengubah status selesai dan menyelaraskan acceptance criteria dengan desain target migration | Revisi terbatas Stage 8 |
 
 ---
 
@@ -1586,6 +1808,7 @@ CampusEvent dapat direkomendasikan sebagai proyek selesai apabila seluruh kriter
 - Seluruh kebutuhan fungsional dalam REQUIREMENTS.md terpenuhi.
 - Empat aktor utama dapat menggunakan sistem sesuai kewenangannya.
 - Pengelolaan organisasi berjalan.
+- Pengajuan organisasi, lifecycle CIO/Staff, dan seluruh keputusan D-01–D-10 telah diimplementasikan serta diverifikasi; status roadmap Phase 12–21 bukan NOT STARTED atau BLOCKED.
 - Pengelolaan event berjalan.
 - Registrasi dan reservasi tiket berjalan.
 - Pembayaran simulasi berjalan.

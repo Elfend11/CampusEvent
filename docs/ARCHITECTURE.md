@@ -4,9 +4,9 @@
 ## System Architecture & Technical Design
 
 **Document Type:** Software Architecture Specification  
-**Version:** 1.3<br>
+**Version:** 1.5<br>
 **Project:** CampusEvent  
-**Status:** Awaiting User Review (Amendment 3)<br>
+**Status:** Approved Product Scope Baseline; Technical Implementation Pending<br>
 **Architecture Pattern:** 3-Tier Architecture + MVC REST API
 
 ---
@@ -216,7 +216,14 @@ Database CampusEvent dirancang menggunakan relational database dengan prinsip:
 | user_roles | Role yang dimiliki pengguna (satu pengguna dapat memiliki beberapa role) |
 | organizations | Data organisasi |
 | organization_members | Relasi pengguna dan organisasi |
-| event_officers | Penugasan petugas check-in pada event |
+| organization_identity_keys | Kunci identitas organisasi dan slot pengajuan aktif |
+| organization_applications | Pengajuan organisasi oleh User dan keputusan Admin |
+| cio_transfer_requests | Permintaan dan keputusan transfer CIO |
+| event_officers | Assignment Staff pada event dengan status lifecycle |
+| staff_invitations | Histori setiap siklus undangan Staff |
+| staff_assignment_history | Histori perubahan undangan dan assignment Staff |
+| notifications | Notifikasi aplikasi, termasuk undangan Staff |
+| email_change_requests | Permintaan verifikasi perubahan email |
 | events | Data kegiatan |
 | registrations | Data pendaftaran |
 | payments | Data pembayaran simulasi |
@@ -231,9 +238,22 @@ erDiagram
     USERS ||--o{ USER_ROLES : has
     USERS ||--o| EMAIL_VERIFICATION_CODES : verifies
     USERS ||--o{ EVENT_OFFICERS : assigned
+    USERS ||--o{ ORGANIZATION_APPLICATIONS : submits
+    USERS ||--o{ STAFF_INVITATIONS : invited_by
+    USERS ||--o{ CIO_TRANSFER_REQUESTS : participates
+    USERS ||--o{ EMAIL_CHANGE_REQUESTS : changes_email
+    USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ ORGANIZATIONS : cio_for
     ORGANIZATIONS ||--o{ ORGANIZATION_MEMBERS : has
     ORGANIZATIONS ||--o{ EVENTS : organizes
+    ORGANIZATIONS ||--o{ ORGANIZATION_APPLICATIONS : approved_from
+    ORGANIZATION_IDENTITY_KEYS ||--o{ ORGANIZATION_APPLICATIONS : identifies
+    ORGANIZATION_IDENTITY_KEYS ||--o| ORGANIZATIONS : approved_as
+    ORGANIZATIONS ||--o{ CIO_TRANSFER_REQUESTS : transfers
     EVENTS ||--o{ EVENT_OFFICERS : assigns
+    EVENT_OFFICERS ||--o{ STAFF_INVITATIONS : invitation_cycles
+    EVENT_OFFICERS ||--o{ STAFF_ASSIGNMENT_HISTORY : records
+    STAFF_INVITATIONS ||--o{ STAFF_ASSIGNMENT_HISTORY : transitions
     USERS ||--o{ REGISTRATIONS : creates
     EVENTS ||--o{ REGISTRATIONS : receives
     REGISTRATIONS ||--o| PAYMENTS : has
@@ -260,14 +280,47 @@ erDiagram
     USER_ROLES {
         bigint id PK
         bigint user_id FK
-        string role
+        string role "platform: SUPER_ADMIN or STUDENT (legacy signup role for User)"
     }
 
     ORGANIZATIONS {
         bigint id PK
         string name
+        string type "FORMAL or COMMUNITY"
+        string status "ACTIVE, INACTIVE, SUSPENDED"
+        bigint cio_user_id FK
+    }
+
+    ORGANIZATION_APPLICATIONS {
+        bigint id PK
+        bigint applicant_user_id FK
+        bigint reviewed_by FK
+        bigint approved_organization_id FK
+        string representative_email
+        string representative_phone
         string type
+        string status "PENDING, APPROVED, REJECTED"
+        string normalized_name
+        string normalized_institution
+        string identity_key FK
+        string pending_identity_key "nullable; required and equal to identity_key only while PENDING"
+        string organization_details
+        string decision_reason
+    }
+
+    ORGANIZATION_IDENTITY_KEYS {
+        string identity_key PK
+        bigint approved_organization_id FK
+    }
+
+    CIO_TRANSFER_REQUESTS {
+        bigint id PK
+        bigint organization_id FK
+        bigint initiated_by FK
+        bigint proposed_cio_user_id FK
+        bigint reviewed_by FK
         string status
+        string decision_reason
     }
 
     ORGANIZATION_MEMBERS {
@@ -281,6 +334,38 @@ erDiagram
         bigint id PK
         bigint event_id FK
         bigint user_id FK
+        bigint invited_by FK
+        string status "PENDING, ACCEPTED, REJECTED, REVOKED, EXPIRED"
+        datetime expires_at
+    }
+
+    STAFF_INVITATIONS {
+        bigint id PK
+        bigint event_officer_id FK
+        bigint invited_by FK
+        int invitation_number
+        string status "PENDING, ACCEPTED, REJECTED, REVOKED, EXPIRED"
+        datetime expires_at
+        datetime responded_at
+    }
+
+    STAFF_ASSIGNMENT_HISTORY {
+        bigint id PK
+        bigint event_officer_id FK
+        bigint staff_invitation_id FK
+        bigint actor_user_id FK
+        string action
+        string reason
+        datetime occurred_at
+    }
+
+    EMAIL_CHANGE_REQUESTS {
+        bigint id PK
+        bigint user_id FK
+        string pending_email
+        string code_hash
+        string status
+        datetime expires_at
     }
 
     EVENTS {
@@ -305,6 +390,7 @@ erDiagram
         bigint id PK
         bigint user_id FK
         bigint event_id FK
+        bigint active_user_id "generated target column; user_id while PENDING/CONFIRMED, NULL while CANCELLED/EXPIRED"
         string status
         datetime expires_at
         datetime created_at
@@ -334,7 +420,7 @@ erDiagram
     }
 ```
 
-Catatan: Diagram merupakan rancangan konseptual. Implementasi final harus memperhatikan unique constraints, indeks, tipe data, dan aturan status yang dijelaskan berikutnya.
+Catatan: Diagram ini adalah **target konseptual**, bukan pernyataan bahwa tabel/kolom tersebut sudah diterapkan. Implementasi final harus menentukan constraint, tipe data, indeks, dan cara mempertahankan histori. Tidak ada kewajiban upload dokumen pada pengajuan organisasi tahap awal.
 
 ## 5.4 Data Integrity Rules
 
@@ -347,6 +433,8 @@ Catatan: Diagram merupakan rancangan konseptual. Implementasi final harus memper
 - `location` dan `category` wajib terisi untuk setiap event.
 - Perubahan `capacity` tidak boleh membuat `reserved_count + sold_count` melebihi kapasitas baru.
 - Sejak 2026-12-04, aturan `capacity >= 1`, counter non-negatif, dan `reserved_count + sold_count <= capacity` ditegakkan juga sebagai CHECK constraint MySQL (migration `2026_12_04_000001_add_inventory_check_constraints_to_events.php`). Perubahan kapasitas dilakukan di `EventService` dengan transaksi dan lock baris event.
+- Event publik hanya dapat ditampilkan dan menerima registrasi baru jika organisasinya `ACTIVE`. Organisasi `INACTIVE` atau `SUSPENDED` tidak menerima registrasi baru.
+- Perubahan status organisasi tidak menghapus registrasi terkonfirmasi, histori payment, tiket, atau attendance. Check-in tiket terkonfirmasi tetap diperbolehkan kecuali event dibatalkan terpisah.
 
 ### Registrations
 
@@ -393,7 +481,10 @@ Catatan: Diagram merupakan rancangan konseptual. Implementasi final harus memper
 
 - Satu pengguna dapat memiliki lebih dari satu role.
 - Kombinasi `user_id` dan `role` harus unik.
-- Role yang sah adalah `SUPER_ADMIN`, `ORGANIZATION_ADMIN`, `CHECK_IN_OFFICER`, dan `STUDENT`.
+- `SUPER_ADMIN` adalah role teknis untuk konteks Admin platform; hak ini tidak memberi akses otomatis ke data internal organisasi.
+- `STUDENT` adalah role teknis yang saat ini diberikan saat signup umum dan mewakili konteks dasar User; bukan prasyarat atau pengganti konteks CIO/Staff.
+- CIO ditentukan dari relasi organisasi; Staff ditentukan dari assignment event berstatus `ACCEPTED`.
+- `ORGANIZATION_ADMIN` dan `CHECK_IN_OFFICER` adalah role legacy untuk migrasi/kompatibilitas, bukan sumber privilege target.
 
 ### Organization Members
 
@@ -403,8 +494,43 @@ Catatan: Diagram merupakan rancangan konseptual. Implementasi final harus memper
 ### Event Officers
 
 - Kombinasi `event_id` dan `user_id` harus unik.
-- Penugasan petugas hanya boleh dilakukan oleh pihak yang berwenang atas event tersebut.
-- Petugas check-in hanya boleh mengakses event yang tercatat pada `event_officers`.
+- Assignment hanya dapat dibuat oleh CIO organisasi pemilik event.
+- Status lifecycle: `PENDING`, `ACCEPTED`, `REJECTED`, `REVOKED`, `EXPIRED`; hanya `ACCEPTED` memberi akses.
+- `staff_invitations.status` memakai nilai lifecycle yang sama. Pada setiap siklus aktif, status invitation terkini dan assignment `event_officers` wajib sama.
+- Undangan berlaku tujuh hari; notifikasi dikirim di aplikasi.
+- Baris `event_officers` adalah satu assignment saat ini per pasangan event/User dan dipertahankan agar constraint unik tetap berlaku.
+- Undangan baru setelah status `REJECTED`, `EXPIRED`, atau `REVOKED` membuat baris `staff_invitations` baru dengan nomor siklus baru; tidak menghapus atau menimpa histori undangan sebelumnya.
+- Undangan ulang ditolak jika assignment masih `PENDING` atau `ACCEPTED`. Assignment kembali berstatus `PENDING`; akses baru diberikan setelah siklus undangan baru berstatus `ACCEPTED`.
+- Pembuatan, penerimaan, penolakan, expiry, dan revokasi memperbarui assignment serta invitation siklus terkini dalam satu transaksi. Setiap transisi dicatat pada `staff_assignment_history`.
+- Saat CIO mencabut assignment `ACCEPTED`, assignment dan invitation siklus terkait menjadi `REVOKED`; invitation row tetap tersimpan dan riwayat transisi mencatat revokasi.
+- Akses memerlukan assignment `ACCEPTED` dan invitation siklus terkini `ACCEPTED`. Invitation terminal atau assignment non-`ACCEPTED` tidak memberi akses.
+- `staff_assignment_history` mencatat transisi assignment. Satu User dapat memiliki assignment independen pada banyak event.
+- Staff hanya dapat membaca peserta minimum yang diperlukan, memvalidasi tiket, dan check-in untuk event assignment yang diterima.
+
+### Organization Applications and CIO
+
+- Pengajuan dibuat oleh User yang menyatakan dirinya perwakilan berwenang; pengajuan awal tidak mewajibkan upload dokumen.
+- Nama dan institusi dinormalisasi dengan Unicode NFKC, case-folding, trim, dan whitespace berulang digabung; tanda baca dan kata bermakna tidak dihapus.
+- Kunci Formal adalah gabungan `FORMAL`, nama ternormalisasi, dan institusi asal ternormalisasi. Kunci Komunitas adalah `COMMUNITY` dan nama ternormalisasi; email dan nomor kontak hanya bukti pendukung.
+- Setiap aplikasi wajib memiliki `identity_key`. Aplikasi `PENDING` wajib memiliki `pending_identity_key = identity_key`; aplikasi terminal `APPROVED` atau `REJECTED` wajib memiliki `pending_identity_key = NULL`.
+- Target MySQL 8.0.16+ memakai enforced `CHECK` untuk memastikan pasangan status/key tersebut, ditambah `UNIQUE(pending_identity_key)`. Unique index membatasi satu pending per key; primary key registry mencegah duplicate identity registry. Ini target desain, bukan constraint atau migration yang telah diterapkan.
+- Bentuk target CHECK: `CHECK (identity_key IS NOT NULL AND ((status = 'PENDING' AND pending_identity_key IS NOT NULL AND pending_identity_key = identity_key) OR (status IN ('APPROVED', 'REJECTED') AND pending_identity_key IS NULL)))`. Kolom `identity_key` juga ditetapkan `NOT NULL`.
+- Transaksi membuat atau mengunci row registry sebelum menyimpan aplikasi. Jika dua request bersamaan pertama kali membuat key sama, unique primary key menentukan satu pemenang; request lain membaca dan mengunci row yang sama lalu ditolak bila slot pending sudah terisi.
+- Approval atau rejection mengubah `status` dan mengosongkan `pending_identity_key` dalam satu `UPDATE` atomik pada transaksi yang mengunci registry row. Constraint CHECK menolak state yang tidak sinkron. Pengajuan ulang setelah rejection membuat application row baru; row rejected dan auditnya tetap tersimpan.
+- **OPEN PRODUCT DECISION:** komunitas berbeda mungkin memiliki nama yang sama. Sampai pemilik proyek menyetujui atribut pembeda atau alur resolusi lain, nama Komunitas yang sama diperlakukan sebagai kandidat duplikat dan pengajuan baru menunggu review Admin.
+- Satu User boleh mengajukan organisasi berbeda. Pengajuan ditolak tetap disimpan dan pengajuan ulang membuat record baru setelah slot pending tersedia.
+- Organisasi yang telah disetujui tidak dapat diajukan ulang.
+- Persetujuan Admin mengaktifkan organisasi dan menetapkan pengaju sebagai CIO.
+- Satu organisasi memiliki satu CIO efektif; satu User boleh menjadi CIO di beberapa organisasi.
+- Transfer CIO memerlukan permintaan, penerimaan calon, review Admin, serta histori keputusan. Penggantian khusus oleh Admin wajib beralasan dan dicatat.
+- Perubahan status `ACTIVE`, `INACTIVE`, `SUSPENDED` dilakukan Admin; CIO hanya dapat mengajukan permintaan.
+
+### Email Change Requests
+
+- Email lama tetap menjadi alamat akun sampai OTP untuk email baru berhasil diverifikasi.
+- Request terikat pada `user_id`; OTP hanya disimpan sebagai hash, memiliki expiry dan batas percobaan.
+- Perubahan berhasil mengganti email secara atomik, memberi notifikasi ke email lama, dan mencabut sesi login lain atau meminta login ulang.
+- Akun lama yang telah dinyatakan terverifikasi melalui kebijakan/migrasi yang disetujui tetap dapat login tanpa OTP ulang. Status setiap record aktual tidak boleh diklaim sebelum audit database; akun baru tetap wajib menjalani verifikasi.
 
 ## 5.5 Recommended Indexes and Constraints
 
@@ -416,19 +542,46 @@ Catatan: Diagram merupakan rancangan konseptual. Implementasi final harus memper
 | user_roles | UNIQUE(user_id, role) | Mencegah role ganda pada pengguna yang sama |
 | organization_members | UNIQUE(organization_id, user_id) | Mencegah keanggotaan ganda |
 | event_officers | UNIQUE(event_id, user_id) | Mencegah penugasan petugas ganda |
+| event_officers | CHECK(status) | Membatasi status assignment pada lifecycle yang disetujui |
 | event_officers | INDEX(user_id) | Menampilkan event yang ditugaskan kepada petugas |
+| event_officers | INDEX(status, expires_at) | Menemukan undangan pending yang kedaluwarsa |
+| organization_applications | INDEX(status, created_at) | Antrean review Admin |
+| organization_identity_keys | PRIMARY KEY(identity_key) | Serialisasi identitas dan satu slot pengajuan pending |
+| organization_applications | INDEX(identity_key, created_at) | Histori pengajuan untuk identitas yang sama |
+| organization_applications | UNIQUE(pending_identity_key) | Paling banyak satu pengajuan pending per identity key; terminal rows set field to NULL |
+| organization_applications | CHECK(status, identity_key, pending_identity_key) | PENDING wajib menyimpan key yang sama dengan identity_key; APPROVED/REJECTED wajib NULL |
+| cio_transfer_requests | INDEX(organization_id, status) | Membatasi satu transfer aktif dan mengambil keputusan |
+| staff_invitations | UNIQUE(event_officer_id, invitation_number) | Menyimpan siklus undangan tanpa menggandakan assignment |
+| staff_invitations | CHECK(status) | Membatasi status invitation pada lifecycle yang disetujui |
+| staff_assignment_history | INDEX(event_officer_id, occurred_at) | Membaca histori assignment |
 | events | INDEX(organization_id, status) | Pencarian event |
 | events | INDEX(status, category) | Filter kategori pada event terpublikasi |
-| registrations | UNIQUE(event_id, user_id) | Mencegah pendaftaran ganda |
+| registrations | UNIQUE(event_id, active_user_id) | Mencegah lebih dari satu registrasi aktif; `active_user_id` target generated column bernilai `user_id` untuk status `PENDING`/`CONFIRMED`, selain itu `NULL` |
 | registrations | INDEX(event_id, status) | Monitoring peserta |
 | registrations | INDEX(status, expires_at) | Pemeriksaan reservasi kedaluwarsa |
 | payments | UNIQUE(registration_id) | Satu catatan pembayaran |
-| tickets | UNIQUE(registration_id) | Satu tiket per pendaftaran |
+| tickets | UNIQUE(registration_id) | Satu tiket per siklus registrasi |
 | tickets | UNIQUE(ticket_code) | Kode tiket unik |
 | tickets | UNIQUE(token_hash) | Token unik |
 | attendances | UNIQUE(ticket_id) | Mencegah check-in ganda |
 
-Untuk mendukung pendaftaran ulang setelah reservasi kedaluwarsa, sistem dapat memperbarui siklus status pada satu record pendaftaran, bukan membuat record aktif kedua.
+Constraint `UNIQUE(event_id, user_id)` yang berlaku saat ini harus diganti melalui target migration. Ilustrasi sintaks MySQL berikut hanya rancangan; tipe dan signedness kolom harus dicocokkan dengan skema aktual sebelum migration dibuat:
+
+```sql
+active_user_id BIGINT
+    GENERATED ALWAYS AS (
+        CASE
+            WHEN status IN ('PENDING', 'CONFIRMED') THEN user_id
+            WHEN status IN ('CANCELLED', 'EXPIRED') THEN NULL
+            ELSE NULL
+        END
+    ) STORED,
+UNIQUE KEY uq_registrations_event_active_user (event_id, active_user_id)
+```
+
+`PENDING` dan `CONFIRMED` menghasilkan `active_user_id = user_id`; `CANCELLED` dan `EXPIRED` menghasilkan `NULL`. MySQL unique index mengizinkan beberapa nilai `NULL`, sehingga histori terminal dapat berulang sementara hanya satu registrasi aktif per event/User yang diperbolehkan. Setelah validasi data, migration target melepas constraint lama dan memasang generated column serta unique index ini. Ini bukan migration yang sudah diterapkan.
+
+Setelah `CANCELLED` atau `EXPIRED`, percobaan pendaftaran baru membuat baris `registrations` baru dengan ID baru; row terminal tidak pernah diaktifkan kembali. Baris registrasi, payment, dan ticket lama dipertahankan; payment/ticket baru terhubung hanya ke registrasi baru. Tiket lama `VOID` tetap `VOID`, tokennya tidak dapat dipakai check-in, dan registrasi baru yang berhasil menerbitkan ticket baru dengan identitas/token baru. Unique index aktif menjadi perlindungan database terhadap registrasi aktif ganda.
 
 ## 5.6 Status Enumeration and Transition Rules
 
@@ -470,6 +623,8 @@ Transisi yang diizinkan:
 
 `EXPIRED` dan `CANCELLED` bersifat terminal.
 
+Tidak ada transisi dari `EXPIRED` atau `CANCELLED` kembali ke `PENDING` atau `CONFIRMED`. Backend harus menolak perubahan tersebut; percobaan pendaftaran baru setelah salah satu status terminal membuat row registrasi baru.
+
 ### Payments
 
 | Status | Deskripsi |
@@ -501,6 +656,38 @@ Transisi yang diizinkan:
 
 `USED` dan `VOID` bersifat terminal.
 
+### Organizations
+
+| Status | Makna |
+|---|---|
+| `ACTIVE` | Organisasi disetujui dan beroperasi normal |
+| `INACTIVE` | Organisasi tidak lagi beroperasi normal atau sudah ditutup |
+| `SUSPENDED` | Organisasi dibatasi sementara oleh Admin |
+
+Hanya Admin yang mengubah status; CIO dapat meminta perubahan. Makna data legacy `INACTIVE` tidak boleh diasumsikan sebelum database aktual diperiksa. Reaktivasi dilakukan Admin dan tidak mengaktifkan kembali event terminal secara otomatis.
+
+### Organization Applications
+
+- Status awal `PENDING`; Admin memutuskan `APPROVED` atau `REJECTED` dengan alasan.
+- Pengaju tetap User sampai approval. Approval menetapkan pengaju sebagai CIO.
+- Pengajuan ulang setelah penolakan menggunakan record baru dan mempertahankan histori.
+- Pengajuan awal tidak mensyaratkan dokumen upload.
+
+### CIO Transfers
+
+- Satu organisasi hanya memiliki satu CIO efektif dan paling banyak satu transfer pending.
+- CIO lama tetap berwenang selama transfer belum efektif.
+- Transfer efektif setelah calon menerima dan Admin menyetujui; keputusan, alasan, dan aktor tersimpan.
+- Jalur penggantian khusus untuk CIO tidak aktif tetap memerlukan verifikasi dan alasan tercatat.
+
+### Staff Assignments
+
+- Assignment dibuat melalui undangan aplikasi dari CIO untuk event organisasinya.
+- Status: `PENDING`, `ACCEPTED`, `REJECTED`, `REVOKED`, `EXPIRED`.
+- Undangan pending berlaku tujuh hari; `EXPIRED` berbeda dari pencabutan manual.
+- Hanya `ACCEPTED` yang memberi akses; revokasi satu assignment tidak mengubah assignment lain.
+- Event yang dibatalkan mengakhiri assignment terkait dan mencatat histori.
+
 Transisi status di luar daftar di atas harus ditolak oleh backend.
 
 ---
@@ -509,11 +696,11 @@ Transisi status di luar daftar di atas harus ditolak oleh backend.
 
 ## 6.1 Event Creation Flow
 
-1. Admin Organisasi login.
-2. Admin membuka halaman pembuatan event.
+1. CIO login dan memilih organisasi yang menjadi kewenangannya.
+2. CIO membuka halaman pembuatan event.
 3. Frontend mengirim data melalui Axios.
 4. Laravel memvalidasi request.
-5. Authorization memastikan admin memiliki akses.
+5. Backend memastikan CIO berwenang atas organisasi event.
 6. Event Service memproses data.
 7. Data disimpan ke MySQL.
 8. Backend mengembalikan respons.
@@ -570,7 +757,7 @@ BEGIN TRANSACTION
       ROLLBACK
       Return SOLD_OUT.
 
-6. Create or update registration as CONFIRMED.
+6. Create a new `CONFIRMED` registration row if no active row exists, or transition only the matching active `PENDING` row to `CONFIRMED`. Never update or reuse an `EXPIRED`/`CANCELLED` row.
 
 7. Increment sold_count by 1.
    reserved_count is not modified.
@@ -593,16 +780,66 @@ Reservasi dan konfirmasi event gratis berada dalam transaksi yang sama sehingga 
 
 ## 6.4 Check-in Flow
 
-1. Petugas login.
-2. Petugas membuka fitur check-in.
-3. Petugas memindai QR Code.
+1. Staff login dan memiliki assignment `ACCEPTED` untuk event.
+2. Staff membuka event yang ditugaskan.
+3. Staff memindai QR Code.
 4. Frontend mengirim token tiket ke backend.
 5. Backend memverifikasi token.
 6. Backend memeriksa status tiket dan event.
-7. Backend memastikan petugas ditugaskan pada event tersebut melalui `event_officers`.
+7. Backend memastikan assignment Staff pada `event_officers` berstatus `ACCEPTED`.
 8. Backend memeriksa apakah tiket telah digunakan.
 9. Jika valid, sistem mencatat kehadiran.
 10. Sistem menampilkan status check-in.
+
+Staff hanya dapat melihat peserta, mencari tiket, dan melakukan check-in pada event dengan assignment `ACCEPTED`. Assignment Staff tidak memberikan kewenangan mengubah event, peserta, atau assignment Staff lain.
+
+## 6.5 Organization Application and Approval Flow
+
+1. User mengisi pengajuan Formal atau Komunitas dengan informasi organisasi dan perwakilan yang berwenang.
+2. Backend membentuk kandidat identity key dari jenis, nama ternormalisasi, dan institusi (untuk Formal); kontak perwakilan hanya data pendukung.
+3. Dalam transaksi, backend memperoleh/membuat lalu mengunci baris `organization_identity_keys`. Unique `identity_key` menyelesaikan race saat dua request pertama kali membuat kunci yang sama; unique `pending_identity_key` memastikan hanya satu aplikasi pending.
+4. Jika identitas sudah disetujui, pengajuan baru ditolak. Jika ada pengajuan pending untuk kunci tersebut, request kedua ditolak atau diarahkan ke pengajuan yang sudah ada. User tetap tidak memiliki kewenangan CIO.
+5. Admin meninjau informasi, lalu menyetujui atau menolak dengan alasan yang tercatat.
+6. Saat ditolak, `pending_identity_key` dikosongkan tetapi baris pengajuan dan identity key tetap dipertahankan. Pengajuan ulang membuat record baru dan mengklaim slot pending melalui lock yang sama.
+7. Jika disetujui, proses atomik membuat/mengaktifkan organisasi, menetapkan User sebagai CIO, mengosongkan `pending_identity_key`, dan mengisi `approved_organization_id` pada registry.
+8. Keputusan dan perubahan status disimpan dalam audit history.
+
+## 6.6 CIO Transfer Flow
+
+1. CIO lama membuat permintaan transfer dan memilih calon CIO.
+2. Calon CIO menerima penunjukan.
+3. Admin memverifikasi dan menyetujui atau menolak.
+4. Sebelum approval, CIO lama tetap berwenang.
+5. Saat disetujui, perubahan CIO dilakukan atomik; hak CIO lama dicabut dan calon mendapat hak.
+6. Penggantian khusus oleh Admin saat CIO lama tidak aktif wajib mencatat verifikasi dan alasan.
+
+## 6.7 Staff Invitation Flow
+
+1. CIO mengundang User yang sudah memiliki akun melalui notifikasi aplikasi.
+2. Dalam satu transaksi, backend membuat atau menggunakan satu baris assignment `event_officers` per pasangan event/User dan membuat baris `staff_invitations` baru untuk siklus tersebut. Keduanya mulai `PENDING`; expiry tujuh hari disimpan pada keduanya.
+3. Current invitation adalah row dengan `MAX(invitation_number)` untuk assignment tersebut. Perubahan lifecycle mengunci `event_officers` lebih dahulu, lalu current invitation dalam satu transaksi. `invitation_number` meningkat untuk setiap siklus; baris histori lama tidak dihapus.
+4. Status invitation dan assignment wajib selalu sama:
+
+   | Aksi | `staff_invitations` siklus terkini | `event_officers` |
+   |---|---|---|
+   | Undangan dibuat | `PENDING` | `PENDING` |
+   | User menerima | `ACCEPTED` | `ACCEPTED` |
+   | User menolak | `REJECTED` | `REJECTED` |
+   | Undangan kedaluwarsa | `EXPIRED` | `EXPIRED` |
+   | CIO mencabut assignment yang diterima | `REVOKED` | `REVOKED` |
+
+5. Untuk accept/reject, expiry, atau revoke, backend mengubah kedua row dan menambah `staff_assignment_history` dalam transaksi yang sama; kegagalan salah satu perubahan me-rollback seluruh transaksi. Transisi revoke memperbarui status invitation siklus terkait menjadi `REVOKED`, tetapi tidak menghapus row; riwayat transisi tetap tersimpan.
+6. Akses hanya diberikan bila assignment dan invitation siklus terkini sama-sama `ACCEPTED`. Invitation terminal tidak memberi akses. Tidak boleh ada state invitation `ACCEPTED` sementara assignment `PENDING`, atau sebaliknya.
+7. Setelah `REJECTED`, `EXPIRED`, atau `REVOKED`, CIO dapat mengirim undangan baru. Baris assignment unik yang sama kembali `PENDING`, tetapi siklus baru mendapat row `staff_invitations` baru dengan nomor undangan baru. Tolak undangan ulang bila assignment masih `PENDING` atau `ACCEPTED`.
+8. Satu User dapat memiliki assignment terpisah pada event lain; perubahan atau revokasi satu assignment tidak memengaruhi event lainnya. Pembatalan event mengakhiri assignment terkait dan mencatat perubahan.
+
+## 6.8 Email Change Flow
+
+1. User memasukkan email baru setelah mengonfirmasi password.
+2. Email lama tetap menjadi alamat akun; OTP dikirim ke email baru dan disimpan sebagai hash.
+3. OTP salah atau kedaluwarsa tidak mengubah alamat akun.
+4. Setelah OTP benar, email diganti secara atomik dan email lama menerima notifikasi.
+5. Sesi lain dicabut; jika mekanisme sesi tidak mendukung pencabutan, User wajib login kembali.
 
 ---
 
@@ -631,22 +868,54 @@ Seluruh endpoint yang membutuhkan autentikasi harus dilindungi middleware yang s
 
 | Method | Endpoint | Function |
 |---|---|---|
-| POST | /auth/register | Registrasi |
+| POST | /auth/register | Signup publik sebagai User; role teknis saat ini `STUDENT`; OTP tetap diwajibkan |
 | POST | /auth/verify-otp | Verifikasi email dengan kode OTP |
 | POST | /auth/resend-otp | Kirim ulang kode OTP |
 | POST | /auth/login | Login |
 | POST | /auth/logout | Logout |
 | GET | /auth/user | Profil pengguna |
+| POST | /auth/email-change | Meminta perubahan email setelah konfirmasi password; target |
+| POST | /auth/email-change/verify | Memverifikasi OTP pada email baru; target |
 
-### Organizations
+### Organization Applications and Organizations
 
 | Method | Endpoint | Function |
 |---|---|---|
-| GET | /organizations | Daftar organisasi |
-| POST | /organizations | Membuat organisasi |
-| GET | /organizations/{id} | Detail organisasi |
-| PUT | /organizations/{id} | Mengubah organisasi |
-| DELETE | /organizations/{id} | Menghapus organisasi |
+| POST | /organization-applications | User mengajukan organisasi Formal atau Komunitas |
+| GET | /organization-applications/mine | User membaca pengajuannya sendiri |
+| GET | /admin/organization-applications | Admin membaca antrean review |
+| GET | /admin/organization-applications/{id} | Admin membaca data minimum untuk review |
+| POST | /admin/organization-applications/{id}/approve | Admin menyetujui; membuat/mengaktifkan organisasi dan menetapkan CIO |
+| POST | /admin/organization-applications/{id}/reject | Admin menolak dengan alasan |
+| GET | /organizations | Direktori metadata sesuai batas akses Admin/User/CIO |
+| GET | /organizations/{id} | Detail organisasi sesuai policy |
+| PUT | /organizations/{id} | CIO mengubah organisasinya; policy memeriksa relasi CIO |
+| PATCH | /organizations/{id}/status | Admin mengubah status dengan alasan dan audit; target |
+
+Pembuatan organisasi baru hanya melalui approval aplikasi. `POST /organizations` langsung dan operasi hard-delete yang mungkin masih tersedia pada implementasi saat ini adalah **legacy**, bukan jalur target; jangan menganggap keduanya sebagai target API.
+
+### CIO Transfer
+
+| Method | Endpoint | Function |
+|---|---|---|
+| POST | /organizations/{id}/cio-transfers | CIO lama memulai transfer |
+| POST | /cio-transfers/{id}/accept | Calon CIO menerima |
+| GET | /admin/cio-transfers | Admin membaca permintaan |
+| POST | /admin/cio-transfers/{id}/approve | Admin memverifikasi dan mengesahkan transfer |
+| POST | /admin/cio-transfers/{id}/reject | Admin menolak dengan alasan |
+
+### Staff Invitations
+
+| Method | Endpoint | Function |
+|---|---|---|
+| POST | /organizations/{id}/staff-invitations | CIO mengundang User terdaftar melalui notifikasi aplikasi |
+| GET | /staff-invitations/mine | User membaca undangan sendiri |
+| POST | /staff-invitations/{id}/accept | User menerima assignment |
+| POST | /staff-invitations/{id}/reject | User menolak assignment |
+| DELETE | /organizations/{id}/staff-assignments/{assignment} | CIO mencabut satu assignment event |
+| GET | /staff/events | Staff melihat event dengan assignment `ACCEPTED` |
+
+Endpoint di atas adalah rancangan target, bukan klaim bahwa route tersebut sudah tersedia.
 
 ### Events
 
@@ -667,7 +936,7 @@ Seluruh endpoint yang membutuhkan autentikasi harus dilindungi middleware yang s
 | GET | /registrations/{id} | Detail pendaftaran |
 | POST | /registrations/{id}/cancel | Pembatalan administratif oleh pihak berwenang |
 
-Pembatalan mandiri oleh mahasiswa tidak termasuk cakupan versi 1. Endpoint pembatalan hanya dapat digunakan oleh Super Admin atau Admin Organisasi yang berwenang atas event terkait, dengan aturan pada §9.7.
+Pembatalan mandiri oleh User tidak termasuk cakupan versi awal. Pembatalan rutin dilakukan CIO untuk event organisasinya dengan alasan. Admin hanya dapat melakukan pengecualian khusus yang diaudit. Detail transaksi berada pada §9.7.
 
 ### Payments
 
@@ -694,7 +963,7 @@ Pembatalan mandiri oleh mahasiswa tidak termasuk cakupan versi 1. Endpoint pemba
 
 Endpoint dapat disesuaikan selama implementasi dengan tetap mempertahankan fungsi dan batas aksesnya.
 
-Laporan event dan kehadiran dapat diakses oleh Super Admin, Admin Organisasi untuk event organisasinya, serta Petugas Check-in dengan penugasan organisasi berstatus disetujui dan penugasan pada event tersebut. Jika akses hanya diberikan melalui penugasan CIO (tanpa hak Super Admin atau Admin Organisasi terhadap event), respons hanya memuat nama peserta dan kode tiket; email peserta tidak disertakan maupun digunakan sebagai kriteria pencarian. Akun CIO tanpa role pengelola tidak dapat mengakses dashboard laporan umum.
+Admin hanya menerima agregat platform dan metadata yang diizinkan. CIO menerima laporan organisasi sendiri. Staff menerima data minimum peserta dan check-in untuk event dengan assignment `ACCEPTED`. User hanya menerima data miliknya sendiri. Akses audit khusus harus memiliki alasan, ruang lingkup, aktor, waktu, dan catatan akses.
 
 ## 7.3 Email Verification Flow
 
@@ -706,7 +975,11 @@ Registrasi mandiri melalui `POST /auth/register` tidak membuat sesi autentikasi.
 4. `POST /auth/verify-otp` memeriksa kode terhadap hash. Kode yang salah menambah `attempts`; kode kedaluwarsa atau yang melewati batas percobaan ditolak. Verifikasi berhasil menandai email terverifikasi dan menghapus record OTP tanpa melakukan login otomatis.
 5. `POST /auth/resend-otp` menerbitkan kode baru hanya setelah cooldown berlalu dan endpoint dilindungi rate limit.
 6. `POST /auth/login` menolak akun yang belum terverifikasi dengan status `403` dan kode `EMAIL_UNVERIFIED`.
-7. Migration backfill menandai seluruh akun lama sebagai terverifikasi agar tetap dapat login tanpa OTP ulang. Akun yang dibuat oleh administrator juga dianggap terverifikasi.
+7. Akun lama yang dinyatakan terverifikasi oleh kebijakan/backfill yang disetujui dapat login tanpa OTP ulang. Jangan mengklaim semua record aktual telah ter-backfill sebelum audit database. Signup publik membuat User baru yang wajib verifikasi dan tidak membuat sesi.
+
+## 7.4 Email Change Verification
+
+Perubahan email menggunakan pending address yang terikat pada `user_id`. Email lama tetap menjadi alamat akun sampai OTP pada email baru berhasil diverifikasi. OTP disimpan sebagai hash, memiliki expiry dan batas percobaan; email salah/kedaluwarsa tidak mengubah akun. Setelah verifikasi, email diperbarui secara atomik, alamat lama menerima notifikasi, sesi lain dicabut, atau pengguna diminta login kembali jika pencabutan sesi tidak tersedia. Undangan dan relasi organisasi tetap berdasarkan `user_id`.
 
 ---
 
@@ -795,9 +1068,9 @@ BEGIN TRANSACTION
       ROLLBACK
       Return SOLD_OUT.
 
-5. Create or update registration as PENDING.
+5. Create a new registration row as PENDING; an idempotent retry may return the same active PENDING row, but must never update a terminal row.
 
-6. Increment reserved_count by 1.
+6. Increment reserved_count by 1 exactly once for the newly created reservation.
 
 7. Set reservation expiration time.
 
@@ -857,7 +1130,7 @@ BEGIN TRANSACTION
 
 11. Increase sold_count by 1.
 
-12. Generate digital ticket (or reactivate a VOID ticket).
+12. Generate a new ticket with a new identity and token for this registration. Never reactivate or reuse a ticket whose status is VOID.
 
 13. COMMIT TRANSACTION.
 ```
@@ -892,9 +1165,9 @@ Proses ini harus idempotent agar satu reservasi tidak mengembalikan kuota lebih 
 
 Jika proses pembayaran dan expiration berjalan bersamaan, keduanya memakai urutan locking global yang sama (`events` lebih dulu, lalu `registrations`) dan memeriksa ulang status reservasi sebelum melakukan perubahan.
 
-## 9.7 Administrative Cancellation
+## 9.7 Registration Cancellation
 
-Pembatalan mandiri oleh mahasiswa tidak termasuk cakupan versi 1. Pembatalan hanya dilakukan secara administratif oleh Super Admin atau Admin Organisasi yang berwenang atas event terkait.
+User dan Staff tidak dapat membatalkan registrasi. CIO dapat membatalkan registrasi pada event milik organisasinya dengan alasan yang tercatat. Admin hanya dapat melakukan pembatalan sebagai pengecualian yang beralasan dan ter-audit; role Admin platform tidak memberikan akses umum ke data internal organisasi.
 
 ```text
 BEGIN TRANSACTION
@@ -917,14 +1190,16 @@ BEGIN TRANSACTION
 6. COMMIT TRANSACTION.
 ```
 
-Aturan pembatalan administratif:
+Aturan pembatalan:
 
 1. Kuota hanya boleh dilepas satu kali.
 2. Registrasi yang sudah `EXPIRED` atau `CANCELLED` tidak boleh dilepas kembali.
 3. Urutan locking konsisten: event inventory terlebih dahulu, kemudian registration, payment, dan ticket.
 4. Proses harus transactional dan idempotent.
 5. Pembatalan tidak boleh menghasilkan kuota negatif.
-6. Registrasi ulang setelah pembatalan administratif memakai baris registrasi yang sama dan mengaktifkan kembali tiket `VOID` dengan token baru (token lama tidak berlaku) alih-alih meninggalkan tiket yang tidak dapat dipakai.
+6. Histori pembayaran dipertahankan. Tiket untuk registrasi berstatus `CONFIRMED` menjadi `VOID`; token lama tidak berlaku.
+7. Kuota `reserved_count` dilepas untuk registrasi `PENDING`, sedangkan `sold_count` dilepas untuk registrasi `CONFIRMED`.
+8. Registrasi ulang setelah pembatalan adalah alur registrasi baru sesuai aturan deduplikasi; tiket baru harus menggunakan token baru.
 
 ---
 
@@ -1035,7 +1310,12 @@ Security diterapkan pada seluruh lapisan aplikasi.
 ## 13.2 Backend Security
 
 - Authentication middleware.
-- Role-based authorization.
+- Authorization ditegakkan backend berdasarkan konteks dan relasi resource, bukan hanya satu nilai role pada akun.
+- Admin hanya memperoleh fungsi platform-level dan metadata/agregat organisasi minimum; akses data peserta, transaksi, tiket, dan check-in internal memerlukan kewenangan khusus yang tercatat.
+- CIO dibatasi pada organisasi yang relasinya aktif; pengelolaan event, peserta, dan Staff harus memverifikasi kepemilikan organisasi.
+- Staff hanya dapat mengakses event dengan assignment `ACCEPTED`; assignment yang pending, ditolak, dicabut, atau kedaluwarsa tidak memberi akses.
+- User hanya dapat mengakses registrasi dan tiket miliknya sendiri.
+- Satu akun dapat memegang beberapa konteks peran; hak pada satu konteks tidak memperluas akses di konteks lain.
 - Input validation.
 - Password hashing.
 - Autentikasi SPA menggunakan Laravel Sanctum dengan cookie-based session.
@@ -1049,6 +1329,9 @@ Security diterapkan pada seluruh lapisan aplikasi.
 - Kode OTP verifikasi email disimpan sebagai hash, memiliki masa berlaku, batas percobaan, dan cooldown pengiriman ulang.
 - Registrasi mandiri tidak membuat sesi login; akun belum terverifikasi ditolak saat login.
 - Respons event publik tidak memuat data petugas; data petugas hanya dikirim kepada pengelola event yang berwenang.
+- Perubahan email tidak berlaku sebelum OTP email baru diverifikasi; setelah verifikasi, perubahan dilakukan atomik, email lama diberi notifikasi, dan sesi lain dicabut atau login ulang diwajibkan.
+- Organisasi yang `INACTIVE` atau `SUSPENDED` tidak menerima registrasi baru; histori transaksi dan tiket dipertahankan.
+- Migrasi role legacy bersifat additive. `ORGANIZATION_ADMIN` dan `CHECK_IN_OFFICER` tidak otomatis dipetakan menjadi CIO atau Staff tanpa verifikasi data dan proses otorisasi.
 
 ## 13.3 Database Security
 
@@ -1218,9 +1501,9 @@ Struktur tersebut merupakan rancangan awal dan dapat disesuaikan ketika implemen
 | ADR-08 | Random QR Token | Meningkatkan keamanan tiket |
 | ADR-09 | Laravel Scheduler | Mengelola reservasi kedaluwarsa |
 | ADR-10 | Laravel Sanctum (Cookie-Based SPA) | Autentikasi SPA yang aman tanpa menyimpan token di localStorage |
-| ADR-11 | Multi-role Account | Satu akun dapat memiliki beberapa role tanpa duplikasi akun |
+| ADR-11 | Contextual Multi-role Account | Satu akun dapat memiliki beberapa konteks akses yang dibatasi relasi resource |
 | ADR-12 | PHP 8.2+ (verified on 8.5.5) | Runtime minimum required by Laravel 12/Symfony 7.4; the verified audit runtime is PHP 8.5.5 |
-| ADR-13 | Administrative Cancellation | Pembatalan mandiri di luar cakupan v1 dan kuota dilepas secara terkendali |
+| ADR-13 | Authorized Registration Cancellation | CIO dapat membatalkan registrasi pada organisasinya; pengecualian Admin wajib beralasan dan ter-audit |
 
 ---
 
@@ -1250,13 +1533,15 @@ Perubahan arsitektur harus dievaluasi terlebih dahulu agar tidak bertentangan de
 | 1.2 | §7.2, §7.3 | Endpoint verifikasi/kirim ulang OTP dan alur verifikasi email | F-14 |
 | 1.2 | §13.2 | Hash OTP, rate limit, backfill akun lama, dan proteksi data petugas | F-14, F-15 |
 | 1.3 | §2, §15.1, ADR-12 | Amend baseline F-10 dari PHP 8.3.x ke 8.2+ agar sesuai `composer.json` (`^8.2`) dan minimum dependency; backend suite lulus pada PHP 8.5.5, PHP 8.2/8.3 belum diuji terpisah, CI memakai PHP 8.5 dan belum dijalankan | Tindak lanjut audit 2026-12-02 |
+| 1.4 | §5–§7, §9.7, §13.2, ADR-11, ADR-13 | Baseline target D-01–D-10: role kontekstual, pengajuan organisasi dan transfer CIO, Staff berbasis undangan, batas data Admin, pembatalan registrasi, serta perubahan email terverifikasi. Semua model dan endpoint yang baru dinyatakan sebagai target konseptual sampai diimplementasikan dan diverifikasi | Keputusan produk D-01–D-10 |
+| 1.5 | §5.2–§5.5, §6.5–§6.7, §7.3, §9.7 | Target identity registry, histori siklus undangan, constraint pendaftaran aktif untuk re-registration, dan kebijakan verifikasi akun legacy | Revisi terbatas Stage 8 |
 
-Baris versi 1.1–1.2 adalah riwayat perubahan. Requirement runtime yang berlaku mengikuti baris 1.3, §2, §15.1, dan ADR-12: PHP 8.2+ dengan runtime terverifikasi PHP 8.5.5.
+Baris versi 1.1–1.4 adalah riwayat perubahan. Requirement runtime yang berlaku mengikuti baris 1.3, §2, §15.1, dan ADR-12: PHP 8.2+ dengan runtime terverifikasi PHP 8.5.5. Isi versi 1.4–1.5 adalah baseline target produk dan tidak menyatakan seluruh perubahan telah diimplementasikan.
 
 **Project:** CampusEvent  
 **Document:** ARCHITECTURE.md  
-**Version:** 1.3<br>
-**Status:** Awaiting User Review (Amendment 3)
+**Version:** 1.5<br>
+**Status:** Approved Product Scope Baseline; Technical Implementation Pending
 
 ---
 

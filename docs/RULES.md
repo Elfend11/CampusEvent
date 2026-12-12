@@ -4,8 +4,8 @@
 **Project:** CampusEvent  
 **Project Name:** Integrated Campus Event & Ticketing Management System  
 **Document:** Coding Rules & Engineering Standards  
-**Version:** 1.2  
-**Status:** Approved (Amendment 2)  
+**Version:** 1.5
+**Status:** Approved Product Scope Baseline; Implementation Pending
 **Purpose:** Menjadi pedoman teknis dan standar pengembangan yang wajib dipatuhi selama proses implementasi CampusEvent.
 
 ---
@@ -271,8 +271,11 @@ Contoh:
 
 - Email pengguna harus unik.
 - Kombinasi pengguna dan role pada `user_roles` harus unik.
-- Kombinasi event dan mahasiswa pada registrasi harus mengikuti aturan satu registrasi aktif per event.
+- Untuk menyimpan histori registrasi berulang, target migration mengganti full unique `(event_id, user_id)` dengan generated nullable `active_user_id` (bernilai `user_id` pada status `PENDING`/`CONFIRMED`, `NULL` pada status terminal) dan unique `(event_id, active_user_id)`.
+- Constraint registrasi aktif harus menolak dua row `PENDING`/`CONFIRMED` untuk pasangan event/User yang sama dan mengizinkan row histori terminal; migration tidak boleh menghapus atau menulis ulang histori lama.
 - Kombinasi event dan petugas pada `event_officers` harus unik.
+- Assignment `event_officers` hanya memberi akses selama statusnya `ACCEPTED`; satu row assignment saat ini dipertahankan per event/User dan setiap siklus undangan memiliki row history baru.
+- `staff_invitations` dan `event_officers` hanya boleh memakai status `PENDING`, `ACCEPTED`, `REJECTED`, `REVOKED`, atau `EXPIRED`; status siklus invitation terkini harus sama dengan status assignment.
 - Setiap registrasi hanya boleh memiliki satu record pembayaran.
 - Token tiket harus unik.
 - Satu tiket hanya boleh memiliki satu catatan check-in yang berhasil.
@@ -393,30 +396,32 @@ Keamanan harus diterapkan pada seluruh lapisan sistem.
 11. Registrasi mandiri tidak boleh membuat sesi login; pengguna wajib memverifikasi email terlebih dahulu.
 12. Kode OTP disimpan sebagai hash dan tidak boleh dicatat di log, respons API, atau repository.
 13. OTP wajib memiliki masa berlaku, batas percobaan, dan cooldown pengiriman ulang.
-14. Akun lama harus dimigrasikan sebagai terverifikasi agar tidak terkunci setelah verifikasi email diaktifkan.
+14. Akun lama yang dinyatakan terverifikasi berdasarkan kebijakan/backfill yang disetujui tetap dapat login tanpa OTP ulang. Status record aktual tidak boleh dianggap sudah ter-backfill sebelum audit database; akun baru wajib mengikuti OTP.
 15. Respons API publik tidak boleh memuat email atau data pribadi petugas event.
 
-### 8.2 Authorization and RBAC
+### 8.2 Authorization and Access Context
 
-Konsep kelompok memiliki tiga aktor utama: Admin CampusEvent (Super Admin), CIO (Petugas Check-in), dan Mahasiswa. Role akses `ORGANIZATION_ADMIN` tetap dipertahankan pada implementasi untuk mengelola event organisasi; organisasi sendiri bukan akun login.
+Produk memiliki empat konteks akses: Admin platform, User, CIO, dan Staff. CIO berasal dari penetapan aktif pada satu organisasi; Staff berasal dari assignment event yang diterima. Konteks tersebut tidak boleh disimpulkan hanya dari satu kolom role global.
 
-Implementasi menggunakan role `SUPER_ADMIN`, `ORGANIZATION_ADMIN`, `CHECK_IN_OFFICER`, dan `STUDENT`. Satu akun dapat memiliki lebih dari satu role.
+Pemetaan teknis target: `SUPER_ADMIN` menjalankan konteks Admin platform tanpa hak otomatis ke data internal organisasi; `STUDENT` adalah role teknis signup saat ini untuk konteks dasar User. CIO berasal dari relasi organisasi, bukan auto-mapping `ORGANIZATION_ADMIN`; Staff berasal dari assignment `ACCEPTED`, bukan auto-mapping `CHECK_IN_OFFICER`. Data akun legacy tetap memerlukan audit sebelum mapping.
 
-Setiap aktor hanya boleh mengakses fungsi sesuai hak aksesnya.
-
-Satu akun dapat memiliki lebih dari satu role. Role disimpan terpisah dari data akun dan tidak boleh menimbulkan duplikasi akun. Hak akses mahasiswa tetap tersedia meskipun akun tersebut memiliki role pengelola.
+Role legacy seperti `ORGANIZATION_ADMIN` dan `CHECK_IN_OFFICER` tidak otomatis setara dengan konteks produk baru. Perubahan akses harus melalui migrasi additive dan pemetaan data yang terverifikasi.
 
 Aturan:
 
-1. Terapkan Role-Based Access Control (RBAC).
-2. Validasi role dan permission pada backend.
-3. Gunakan middleware, policy, atau mekanisme otorisasi Laravel yang sesuai.
-4. Admin Organisasi hanya boleh mengelola organisasi dan event yang menjadi tanggung jawabnya, yaitu organisasi yang tercatat pada `organization_members`.
-5. Petugas Check-in hanya boleh melakukan check-in dan membaca laporan untuk event yang tercatat pada `event_officers` serta organisasi dengan penugasan petugas berstatus disetujui.
-6. Mahasiswa tidak boleh mengakses fungsi administrasi.
-7. Super Admin memiliki kewenangan pengelolaan platform sesuai kebutuhan sistem.
-8. Role tidak boleh ditentukan oleh data yang dikirim frontend.
-9. Laporan yang diakses Petugas Check-in tidak boleh mengekspos email peserta atau mendukung pencarian berdasarkan email.
+1. Tegakkan otorisasi pada backend melalui policy, gate, middleware, dan pemeriksaan kepemilikan/assignment yang sesuai.
+2. Admin hanya memiliki kewenangan platform-level: statistik agregat, review pengajuan organisasi, dan keputusan platform yang ditetapkan. Admin tidak otomatis mengelola event internal atau melihat data peserta, transaksi, tiket, dan check-in.
+3. Admin tidak membuat organisasi baru secara operasional. Organisasi baru harus berasal dari pengajuan User yang disetujui.
+4. CIO hanya mengelola organisasi yang relasinya aktif, termasuk profil, event, data peserta, statistik internal, dan pengelolaan Staff pada kewenangannya.
+5. CIO utama ditetapkan setelah persetujuan Admin. Transfer CIO harus dimulai CIO lama, diterima calon CIO, lalu diverifikasi Admin. Penggantian khusus ketika CIO tidak aktif harus beralasan dan diaudit.
+6. Staff hanya mengakses event dengan assignment `ACCEPTED`; status `PENDING`, `REJECTED`, `REVOKED`, atau `EXPIRED` tidak memberi akses.
+7. Staff dapat melihat peserta event tugasnya serta mencari dan memvalidasi tiket/check-in. Staff tidak dapat mengubah data peserta/event, mengelola Staff, atau membuka event lain.
+8. User hanya dapat mengakses registrasi dan tiket miliknya sendiri. User tetap dapat memakai konteks User ketika juga memiliki konteks CIO atau Staff.
+9. Satu akun dapat memiliki beberapa konteks secara bersamaan. Hak pada satu organisasi atau event tidak memperluas kewenangan pada resource lain.
+10. Jangan mempercayai role, user ID, organization ID, event ID, atau ownership yang dikirim frontend. Ambil identitas dari sesi terautentikasi dan validasi relasi resource pada backend.
+11. Semua operasi baca maupun tulis harus menerapkan cakupan akses. Menyembunyikan navigasi frontend bukan kontrol keamanan.
+12. Admin hanya menerima metadata organisasi minimum dan agregat. Akses khusus untuk audit harus memiliki alasan, ruang lingkup, aktor, waktu, dan catatan akses.
+13. Laporan Staff tidak mengekspos email peserta atau mengizinkan pencarian berdasarkan email.
 
 ### 8.3 Input and Endpoint Protection
 
@@ -566,7 +571,10 @@ Bagian ini merupakan aturan khusus untuk menangani tantangan utama CampusEvent, 
 3. Gunakan mekanisme row-level locking, seperti `SELECT ... FOR UPDATE`, pada data inventori event.
 4. Periksa kembali ketersediaan tiket setelah lock diperoleh.
 5. Jika kuota tidak tersedia, batalkan proses reservasi.
-6. Jika kuota tersedia, buat atau perbarui registrasi PENDING dan tambahkan `reserved_count`.
+6. Jika kuota tersedia:
+   - Jika belum ada registrasi aktif untuk pasangan event dan user, buat row registrasi `PENDING` baru. `reserved_count` hanya bertambah satu kali setelah reservasi baru berhasil dibuat.
+   - Jika sudah ada row aktif `PENDING` untuk pasangan tersebut, retry idempoten harus menggunakan row yang sama dan tidak membuat row baru atau menambah `reserved_count` kembali.
+   - Pembaruan status hanya diperbolehkan pada row aktif melalui transisi status yang sah. `CANCELLED` dan `EXPIRED` bersifat terminal dan tidak boleh diaktifkan kembali; percobaan registrasi baru setelah salah satu status tersebut wajib membuat row baru.
 7. Setiap reservasi memiliki batas waktu 10 menit yang disimpan pada `registrations.expires_at`.
 8. Jangan mengurangi kuota berdasarkan data frontend.
 9. Event gratis tidak membuat reservasi sementara; konfirmasi dilakukan dalam transaksi yang sama sesuai RULES §11.2 butir 10.
@@ -592,6 +600,7 @@ Bagian ini merupakan aturan khusus untuk menangani tantangan utama CampusEvent, 
 4. Kuota hanya boleh dilepaskan satu kali.
 5. Jangan melepaskan kuota untuk registrasi yang sudah berhasil dibayar.
 6. Proses pembayaran dan kedaluwarsa harus menangani kemungkinan berjalan bersamaan.
+7. Status `EXPIRED` bersifat terminal. Percobaan baru setelah expiry membuat row registrasi baru dan tidak mengaktifkan kembali atau menimpa histori expiry sebelumnya. Aturan ini juga berlaku bagi `CANCELLED`.
 
 ### 11.4 Locking Rules
 
@@ -614,17 +623,52 @@ Contoh:
 - Check-in tidak boleh tercatat dua kali untuk tiket yang sama.
 - Request berulang harus menghasilkan respons yang sesuai dengan status terakhir data.
 
-### 11.6 Administrative Cancellation Rules
+### 11.6 Authorized Registration Cancellation Rules
 
-1. Pembatalan mandiri oleh mahasiswa tidak termasuk cakupan versi 1.
-2. Pembatalan hanya dapat dilakukan oleh Super Admin atau Admin Organisasi yang berwenang atas event terkait.
-3. Pembatalan wajib menggunakan transaksi database.
-4. Urutan locking global: event inventory terlebih dahulu, kemudian registration, payment, dan ticket.
-5. Pembatalan registrasi `PENDING` melepaskan `reserved_count` sebanyak satu.
-6. Pembatalan registrasi `CONFIRMED` melepaskan `sold_count` sebanyak satu dan mengubah tiket menjadi `VOID`.
-7. Registrasi `EXPIRED` atau `CANCELLED` tidak boleh dilepas kembali.
-8. Kuota tidak boleh menjadi negatif akibat pembatalan.
-9. Registrasi ulang setelah pembatalan administratif memakai baris registrasi yang sama dan mengaktifkan kembali tiket `VOID` dengan token baru; token lama tidak lagi berlaku.
+1. User dan Staff tidak dapat membatalkan registrasi.
+2. CIO dapat membatalkan registrasi pada event milik organisasinya dengan alasan yang tercatat.
+3. Admin hanya dapat membatalkan sebagai pengecualian beralasan dengan audit trail; Admin tidak mendapat kewenangan pembatalan rutin atau akses internal organisasi.
+4. Pembatalan wajib menggunakan transaksi database dan idempotency.
+5. Pertahankan urutan locking yang sudah ditetapkan pada §11.4: event inventory → registration → payment → ticket.
+6. Pembatalan registrasi `PENDING` melepaskan `reserved_count` sebanyak satu.
+7. Pembatalan registrasi `CONFIRMED` melepaskan `sold_count` sebanyak satu, mempertahankan histori pembayaran, dan mengubah tiket menjadi `VOID` agar token lama tidak berlaku.
+8. Registrasi `EXPIRED` atau `CANCELLED` tidak boleh melepaskan kuota kembali; kuota tidak boleh negatif.
+9. Registrasi ulang setelah `CANCELLED` maupun `EXPIRED` membuat record `registrations` baru; record lama, payment history, dan ticket lama tetap dipertahankan. Tiket lama `VOID` tetap `VOID`; tiket baru memiliki ID/kode/token baru.
+10. Target migration mengganti `UNIQUE(event_id, user_id)` dengan generated `active_user_id` dan `UNIQUE(event_id, active_user_id)`. Nilai generated adalah `user_id` untuk status `PENDING`/`CONFIRMED` dan `NULL` untuk `CANCELLED`/`EXPIRED`; bentuk SQL target ada di ARCHITECTURE.md. Ini mengizinkan histori terminal berulang namun hanya satu registrasi aktif; jangan mengabaikan constraint lama sebelum migration disetujui.
+11. Status terminal tidak boleh diubah kembali menjadi aktif. Backend menolak transisi `CANCELLED`/`EXPIRED` ke `PENDING`/`CONFIRMED`; percobaan baru selalu membuat row baru.
+12. Pembuatan registrasi baru tetap menggunakan transaksi dan lock inventory event `SELECT FOR UPDATE`; unique index aktif menjadi perlindungan tambahan. Pembatalan tetap idempotent dan melepaskan counter hanya saat transisi pertama dari status aktif. Expiry reservasi tetap 10 menit.
+
+### 11.7 Organization and Staff Lifecycle Rules
+
+1. Organisasi formal dan komunitas umum dapat mengajukan pendaftaran. Dokumen pendukung tidak wajib untuk pengajuan dasar.
+2. Satu organisasi hanya boleh memiliki satu pengajuan `PENDING`; penolakan tidak menghapus histori dan pengajuan dapat diajukan ulang.
+3. Kandidat kunci Formal adalah jenis + nama ternormalisasi + institusi asal ternormalisasi. Normalisasi menggunakan Unicode NFKC, case-folding, trim, dan whitespace berulang digabung, tanpa menghapus tanda baca/kata bermakna. Email/nomor kontak hanya bukti pendukung.
+4. Kandidat kunci Komunitas adalah jenis + nama ternormalisasi. **OPEN PRODUCT DECISION:** komunitas berbeda mungkin memiliki nama sama; hingga pemilik proyek menyetujui atribut pembeda atau review, perlakukan sebagai kandidat duplikat dan tahan pengajuan kedua untuk resolusi Admin.
+5. Pencegahan pengajuan pending paralel menggunakan tabel registry identity dengan primary key `identity_key`, row lock dalam transaksi, dan `UNIQUE(pending_identity_key)`. Target MySQL 8.0.16+ wajib memiliki enforced CHECK:
+
+   ```sql
+   CHECK (
+       identity_key IS NOT NULL
+       AND (
+           (status = 'PENDING'
+            AND pending_identity_key IS NOT NULL
+            AND pending_identity_key = identity_key)
+           OR
+           (status IN ('APPROVED', 'REJECTED')
+            AND pending_identity_key IS NULL)
+       )
+   )
+   ```
+
+   `identity_key` wajib `NOT NULL`. Saat pembuatan key paralel berbenturan, request yang kalah membaca dan mengunci row pemenang sebelum memutuskan hasil. Approval/rejection mengubah status dan mengosongkan pending key secara atomik. Ini target migration, bukan constraint yang diklaim sudah diterapkan.
+6. Pengajuan ulang setelah penolakan membuat record baru dan mengklaim slot yang sudah kosong; histori lama tetap.
+7. Pengaju tetap User biasa sebelum approval. Approval Admin menetapkan CIO utama.
+8. Status organisasi adalah `ACTIVE`, `INACTIVE`, atau `SUSPENDED`. `INACTIVE` dan `SUSPENDED` memblokir registrasi baru dan publikasi event; histori transaksi/tiket tidak dihapus atau otomatis dibatalkan. Check-in tiket terkonfirmasi tetap diperbolehkan kecuali event dibatalkan.
+9. `event_officers` mempertahankan satu assignment saat ini per pasangan event/User. Setiap siklus memakai row `staff_invitations` baru dengan nomor undangan yang meningkat. Tolak undangan ulang saat assignment `PENDING` atau `ACCEPTED`.
+10. Perubahan lifecycle mengunci assignment lalu invitation siklus terkini (nomor `invitation_number` tertinggi) dan memperbarui keduanya dalam satu transaksi. Urutan nilai adalah `(invitation, assignment)`: create=`(PENDING, PENDING)`, accept=`(ACCEPTED, ACCEPTED)`, reject=`(REJECTED, REJECTED)`, expiry=`(EXPIRED, EXPIRED)`, revoke=`(REVOKED, REVOKED)`. Kegagalan update salah satu row harus me-rollback keduanya. Saat revoke, perbarui invitation siklus terkait dan catat transisi pada `staff_assignment_history`; jangan hapus histori.
+11. Hanya assignment dan invitation siklus terkini yang sama-sama `ACCEPTED` memberi akses. Invitation terminal tidak memberi akses. Satu assignment unik membatasi satu assignment per event/User; assignment pada event berbeda tetap independen.
+12. Setelah `REJECTED`, `EXPIRED`, atau `REVOKED`, undangan ulang memakai assignment saat ini kembali sebagai `PENDING` dan membuat invitation history row baru.
+13. Email akun hanya berubah setelah User re-authenticate dengan password dan OTP pada email baru berhasil diverifikasi. Email lama tetap aktif sampai perubahan atomik berhasil; email lama diberi notifikasi dan sesi lain dicabut atau login ulang diwajibkan.
 
 ---
 
@@ -812,6 +856,9 @@ Sebuah fitur hanya dapat dinyatakan selesai apabila:
 | 1.1 | §11.6 | Aturan pembatalan administratif | F-06 |
 | 1.2 | §8.1 | Verifikasi email OTP, hash kode, masa berlaku, batas percobaan, cooldown, dan backfill akun lama | F-14 |
 | 1.2 | §12.3, §14.1 | Larangan kredensial hardcoded dan checklist keamanan OTP/data petugas | F-14, F-15 |
+| 1.3 | §6.2, §8.2, §11.6–§11.7 | Baseline D-01–D-10: akses kontekstual Admin/User/CIO/Staff, lifecycle organisasi dan Staff, transfer CIO, batas data Admin, pembatalan berwenang, perubahan email terverifikasi, dan larangan auto-mapping role legacy | Keputusan produk D-01–D-10 yang disetujui |
+| 1.4 | §6.2, §8.1–§8.2, §11.6–§11.7 | Constraint pendaftaran aktif, histori undangan, kunci identitas pengajuan, kebijakan akun lama, dan pemetaan istilah teknis yang eksplisit | Review dokumentasi Stage 8 |
+| 1.5 | §6.2, §8.1–§8.2, §11.6–§11.7 | Rincian target unique active registration, slot identity pengajuan, histori re-invite, dan verifikasi akun legacy | Revisi terbatas Stage 8 |
 
 ---
 
