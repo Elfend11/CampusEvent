@@ -113,6 +113,145 @@ describe('EventDetailView', () => {
     wrapper.unmount()
   })
 
+  it('shows the backend sold-out rejection with a way back to events', async () => {
+    mockEvent(event())
+    const pinia = withUser(['STUDENT'])
+    const { wrapper } = await mountRoute(EventDetailView, '/events/1', pinia)
+
+    api.get.mockImplementation((url) => {
+      if (url === '/events/1') {
+        return Promise.resolve({ data: { data: event({ available_quota: 0 }) } })
+      }
+
+      if (url === '/registrations') {
+        return Promise.resolve({ data: { data: [] } })
+      }
+
+      return Promise.reject(new Error(`Unexpected GET ${url}`))
+    })
+
+    api.post.mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: { message: 'Kuota tiket sudah habis.' },
+      },
+    })
+
+    const registerButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Daftar sekarang'))
+
+    await registerButton.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Tiket sudah habis')
+    expect(wrapper.text()).toContain('Kuota tiket sudah habis.')
+    expect(wrapper.text()).toContain('Pendaftaran tidak berhasil')
+    expect(wrapper.text()).toContain('Kembali ke halaman event')
+    expect(wrapper.text()).not.toContain('Daftar sekarang')
+    expect(wrapper.text()).toContain('0 dari 10 tersisa')
+    expect(
+      wrapper.findAll('a').find((link) => link.text().includes('Kembali ke halaman event')).attributes('href'),
+    ).toBe('/stub-events')
+    expect(api.get.mock.calls.filter(([url]) => url === '/events/1')).toHaveLength(2)
+    expect(api.get.mock.calls.filter(([url]) => url === '/registrations')).toHaveLength(2)
+
+    wrapper.unmount()
+  })
+
+  it('does not repeat the registration request while one is in flight', async () => {
+    mockEvent(event())
+    const pinia = withUser(['STUDENT'])
+    const { wrapper } = await mountRoute(EventDetailView, '/events/1', pinia)
+
+    let resolveRequest
+    api.post.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRequest = resolve
+        }),
+    )
+
+    const registerButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Daftar sekarang'))
+
+    await registerButton.trigger('click')
+
+    const processingButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Memproses'))
+
+    expect(processingButton).toBeTruthy()
+    expect(processingButton.attributes('disabled')).toBeDefined()
+
+    await registerButton.trigger('click')
+    expect(api.post).toHaveBeenCalledTimes(1)
+
+    resolveRequest({
+      data: {
+        data: {
+          id: 11,
+          status: 'CONFIRMED',
+          ticket: { id: 21, status: 'ACTIVE', ticket_code: 'TCK-11' },
+          ticket_token: 'tok-123',
+        },
+      },
+    })
+    await flushPromises()
+
+    wrapper.unmount()
+  })
+
+  it('shows a friendly message instead of raw server errors', async () => {
+    mockEvent(event())
+    const pinia = withUser(['STUDENT'])
+    const { wrapper } = await mountRoute(EventDetailView, '/events/1', pinia)
+
+    api.post.mockRejectedValueOnce({
+      response: {
+        status: 500,
+        data: { message: 'SQLSTATE[HY000] technical internals' },
+      },
+    })
+
+    const registerButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Daftar sekarang'))
+
+    await registerButton.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Pendaftaran tidak berhasil. Silakan coba lagi.')
+    expect(wrapper.text()).not.toContain('SQLSTATE')
+
+    wrapper.unmount()
+  })
+
+  it('preserves validation messages for other client errors', async () => {
+    mockEvent(event())
+    const pinia = withUser(['STUDENT'])
+    const { wrapper } = await mountRoute(EventDetailView, '/events/1', pinia)
+
+    api.post.mockRejectedValueOnce({
+      response: {
+        status: 422,
+        data: { errors: { event_id: ['Pendaftaran untuk event ini sudah ditutup.'] } },
+      },
+    })
+
+    const registerButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Daftar sekarang'))
+
+    await registerButton.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Pendaftaran untuk event ini sudah ditutup.')
+
+    wrapper.unmount()
+  })
+
   it('does not offer registration to non-student accounts', async () => {
     mockEvent(event())
     const pinia = withUser(['ORGANIZATION_ADMIN'])

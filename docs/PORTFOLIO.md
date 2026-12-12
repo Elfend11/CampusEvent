@@ -65,8 +65,8 @@ Suite backend mencakup feature/integration test untuk auth, OTP, role, privacy r
 
 1. **Composer dependency advisory — ditangani pada tindak lanjut 2026-12-02.** Snapshot audit menemukan 5 advisory: satu untuk `symfony/http-kernel`, dua untuk `symfony/mailer`, dan dua untuk `symfony/routing`. Versi patch minimum berbeda per komponen. Paket diperbarui pada patch-level yang kompatibel dengan Laravel 12: `symfony/http-kernel` 7.4.23 → 7.4.25, `symfony/http-foundation` 7.4.23 → 7.4.25, `symfony/mailer` 7.4.22 → 7.4.24, dan `symfony/routing` 7.4.23 → 7.4.24. Tidak ada upgrade major. `composer audit` kini bersih dan seluruh backend test dijalankan ulang. Ini bukan bukti bahwa aplikasi pernah dieksploitasi.
 2. **Versi PHP — diselaraskan pada tindak lanjut 2026-12-02.** `backend/composer.json` memakai `^8.2`, sesuai requirement Laravel 12, Sanctum 4, PHPUnit 11, dan Symfony 7.4. Dokumentasi aktif (README, ARCHITECTURE, TASKS) kini menyebut PHP 8.2+ dan runtime yang diverifikasi adalah PHP 8.5.5. Kompatibilitas versi lain tidak diklaim sampai diuji pada runtime tersebut.
-3. **Privasi operasional belum lengkap.** Kontrol akses dan minimisasi respons diuji, tetapi audit dokumentasi tidak menemukan kebijakan privasi, retensi/penghapusan data, atau prosedur permintaan subjek data. Tetapkan kebutuhan dan yurisdiksi sebelum menambah aturan atau menghapus data.
-4. **Lisensi proyek belum jelas untuk distribusi.** `composer.json` menyatakan MIT, tetapi tidak ada file `LICENSE`/`NOTICE` di root; package frontend bersifat private dan tidak menyatakan license. Metadata `package-lock.json` mencakup MIT, MPL-2.0, ISC, Apache-2.0, BSD, dan 0BSD. `composer.lock` juga memuat `phpoption/phpoption` Apache-2.0 serta `nette/schema` dan `nette/utils` dengan metadata pilihan BSD-3-Clause/GPL-2.0/GPL-3.0. Ini bukan penilaian hukum. Konfirmasi lisensi yang dimaksud untuk kode CampusEvent, tambahkan pemberitahuan yang tepat, dan tinjau kewajiban dependency sebelum publikasi/distribusi.
+3. **Privasi operasional belum lengkap.** `docs/PRIVACY_POLICY.md` tersedia sebagai draf yang merangkum implementasi, tetapi belum disahkan sebagai kebijakan resmi atau untuk production. Identitas operator, dasar hukum, masa retensi, kontak resmi, dan prosedur operasional masih perlu dikonfirmasi.
+4. **Lisensi proyek ditetapkan MIT.** `composer.json` dan `LICENSE` menyatakan MIT; pemegang hak cipta pada `LICENSE` adalah `2026 Elfend11`. Package frontend bersifat private dan tidak menyatakan license. Metadata `package-lock.json` mencakup MIT, MPL-2.0, ISC, Apache-2.0, BSD, dan 0BSD. `composer.lock` juga memuat `phpoption/phpoption` Apache-2.0 serta `nette/schema` dan `nette/utils` dengan metadata pilihan BSD-3-Clause/GPL-2.0/GPL-3.0. Ini bukan penilaian hukum; kewajiban dependency tetap perlu ditinjau sebelum publikasi/distribusi.
 
 ## 6. Dokumentasi, onboarding, dan status dinamis
 
@@ -91,7 +91,7 @@ Technical debt yang terlihat dan proporsional untuk ditangani:
 2. **Selesai 2026-12-02.** Samakan PHP support claim (`^8.2`), Composer constraint, dokumentasi, dan versi runtime yang diverifikasi (PHP 8.5.5).
 3. **Dibuat 2026-12-02, sudah dijalankan 2026-12-05.** CI minimum untuk backend test/audit dan frontend build ada di `.github/workflows/ci.yml`; run untuk `b4e0736` sukses (§12), sedangkan perubahan checkpoint baru masih menunggu push (§13).
 4. **Selesai 2026-12-04.** Test frontend terpilih ditambahkan dengan Vitest + Vue Test Utils untuk utility, auth store, router guard, dan alur event/payment/ticket/check-in. Test e2e browser penuh tetap rekomendasi.
-5. **Rekomendasi, keputusan pemilik data.** Tetapkan license dan privacy/retention policy.
+5. **Status lisensi dan privasi.** Lisensi MIT telah disetujui dan dicantumkan pada `LICENSE`. Kebijakan privasi/retensi tersedia sebagai draf; konfirmasi informasi operator, hukum, retensi, kontak resmi, dan operasional sebelum disahkan atau digunakan untuk production.
 6. **Selesai 2026-12-02.** Ganti README scaffold dengan panduan project-specific dan selaraskan status TASKS/checkpoint/PORTFOLIO.
 
 ## 8. Trade-off waktu, kualitas, biaya, dan ketergantungan AI
@@ -102,7 +102,7 @@ Repository tidak mencatat jam kerja, biaya token/tooling, atau baseline produkti
 
 ## 9. Kesimpulan
 
-CampusEvent memiliki spesifikasi dan pemisahan modul yang memberi dasar engineering cukup baik, test backend yang substantif, serta bukti concurrency terdokumentasi. Penggunaan AI dibatasi secara tertulis, tetapi tanggung jawab dan pemahaman manusia tidak dapat disimpulkan dari artefak AI saja. Setelah tindak lanjut 2026-12-02 dan audit 2026-12-04, dependency security, konsistensi PHP, README onboarding, CI dasar, invariant inventori database, dan test frontend sudah ditangani; yang masih terbuka adalah verifikasi CI pertama di GitHub Actions, license/privacy, screenshot acuan UI, dan deployment production yang benar-benar dijalankan. Temuan ini adalah rekomendasi proses dan kesiapan; bukan perubahan requirement aplikasi.
+CampusEvent memiliki spesifikasi dan pemisahan modul yang memberi dasar engineering cukup baik, test backend yang substantif, serta bukti concurrency terdokumentasi. Penggunaan AI dibatasi secara tertulis, tetapi tanggung jawab dan pemahaman manusia tidak dapat disimpulkan dari artefak AI saja. Setelah tindak lanjut 2026-12-02 dan audit 2026-12-04, dependency security, konsistensi PHP, README onboarding, CI dasar, invariant inventori database, dan test frontend sudah ditangani. Lisensi MIT telah ditetapkan; kebijakan privasi/retensi masih berupa draf dan memerlukan konfirmasi sebelum penggunaan resmi. Verifikasi CI untuk perubahan lokal, screenshot acuan UI, dan deployment production yang benar-benar dijalankan juga masih terbuka. Temuan ini adalah rekomendasi proses dan kesiapan; bukan perubahan requirement aplikasi.
 
 ## 10. Tindak lanjut setelah snapshot (2026-12-02)
 
@@ -117,7 +117,7 @@ Perubahan berikut berada pada working tree setelah snapshot `de07f6e` dan belum 
 | Runbook deployment | **Dokumen dibuat, belum diverifikasi** | `docs/DEPLOYMENT.md`; tidak ada deployment production |
 | Verifikasi UI berotorisasi | **Selesai untuk implementasi** | `docs/ui-ux-checkpoint.md`; screenshot acuan asli tidak tersedia |
 | Frontend unit/e2e test | **Selesai 2026-12-04 (unit/component)** | Vitest + Vue Test Utils; 36 test lulus; script `test` dan `test:watch` |
-| License dan privacy/retention | **Rekomendasi** | Tidak ada `LICENSE`; kebijakan privasi/retensi belum ditetapkan |
+| License dan privacy/retention | **Lisensi ditetapkan; kebijakan privasi masih draf** | `LICENSE` MIT (Copyright (c) 2026 Elfend11) tersedia; `docs/PRIVACY_POLICY.md` tersedia sebagai draf dan memerlukan konfirmasi sebelum disahkan atau digunakan untuk production |
 | Deployment production | **Belum dilakukan** | Tidak ada bukti deployment, health/rollback production |
 
 Verifikasi tindak lanjut 2026-12-02: `composer audit` 0 advisory; snapshot backend saat itu 140 tests/737 assertions; `npm run build` lulus. Angka terbaru ada di §12–§13. Workflow CI kemudian dieksekusi untuk `b4e0736` dan sukses; lihat §12.
