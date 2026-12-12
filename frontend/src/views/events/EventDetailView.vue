@@ -29,6 +29,7 @@ const loading = ref(false)
 const registering = ref(false)
 const error = ref(null)
 const actionError = ref(null)
+const soldOutMessage = ref(null)
 const message = ref(null)
 
 const meta = computed(() => categoryMeta(event.value?.category))
@@ -107,17 +108,69 @@ const registrationClosedReason = computed(() => {
   return null
 })
 
-async function load() {
-  loading.value = true
+async function load(options = {}) {
+  const silent = options?.silent === true
+
+  if (!silent) {
+    loading.value = true
+  }
+
   error.value = null
 
   try {
     const { data } = await api.get(`/events/${route.params.id}`)
     event.value = data.data
   } catch (err) {
-    error.value = err.response?.data?.message ?? 'Event tidak ditemukan.'
+    if (!silent) {
+      error.value = err.response?.data?.message ?? 'Event tidak ditemukan.'
+    }
   } finally {
-    loading.value = false
+    if (!silent) {
+      loading.value = false
+    }
+  }
+}
+
+function firstValidationMessage(errors) {
+  if (!errors || typeof errors !== 'object') {
+    return ''
+  }
+
+  for (const value of Object.values(errors)) {
+    const candidate = Array.isArray(value) ? value.find((item) => typeof item === 'string') : value
+
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim()
+    }
+  }
+
+  return ''
+}
+
+function parseRegistrationError(err) {
+  const status = err.response?.status
+  const data = err.response?.data
+  const backendMessage = typeof data?.message === 'string' ? data.message.trim() : ''
+  const fallback = 'Pendaftaran tidak berhasil. Silakan coba lagi.'
+
+  if (!err.response) {
+    return {
+      type: 'ERROR',
+      message: 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.',
+    }
+  }
+
+  if (status >= 500) {
+    return { type: 'ERROR', message: fallback }
+  }
+
+  if (status === 409 && /kuota|habis|sold/i.test(backendMessage)) {
+    return { type: 'SOLD_OUT', message: backendMessage }
+  }
+
+  return {
+    type: status === 409 ? 'CONFLICT' : 'ERROR',
+    message: backendMessage || firstValidationMessage(data?.errors) || fallback,
   }
 }
 
@@ -137,6 +190,10 @@ async function loadRegistration() {
 }
 
 async function register() {
+  if (registering.value || soldOutMessage.value) {
+    return
+  }
+
   if (!canRegister.value) {
     actionError.value = 'Pendaftaran tersedia untuk akun dengan role mahasiswa (STUDENT).'
     return
@@ -144,6 +201,7 @@ async function register() {
 
   registering.value = true
   actionError.value = null
+  soldOutMessage.value = null
   message.value = null
   ticketToken.value = null
 
@@ -159,10 +217,21 @@ async function register() {
 
     await load()
   } catch (err) {
-    actionError.value =
-      err.response?.data?.message ??
-      Object.values(err.response?.data?.errors ?? {}).flat()[0] ??
-      'Gagal melakukan pendaftaran.'
+    const failure = parseRegistrationError(err)
+
+    if (failure.type === 'SOLD_OUT') {
+      soldOutMessage.value = failure.message
+      message.value = null
+
+      await load({ silent: true })
+      await loadRegistration()
+    } else {
+      actionError.value = failure.message
+
+      if (err.response?.status === 409) {
+        await loadRegistration()
+      }
+    }
   } finally {
     registering.value = false
   }
@@ -373,77 +442,91 @@ onMounted(async () => {
               </AppAlert>
               <AppAlert v-else-if="message" variant="success">{{ message }}</AppAlert>
 
-              <div v-if="registration?.status === 'CONFIRMED'" class="signup-state signup-state--confirmed">
-                <p class="signup-state__title">Tiket Anda sudah aktif</p>
-                <p v-if="registration.ticket?.ticket_code" class="signup-state__line">
-                  Kode tiket
-                  <strong>{{ registration.ticket.ticket_code }}</strong>
-                </p>
-
-                <p v-if="ticketToken" class="signup-token">
-                  Simpan token tiket berikut sekarang. Token hanya ditampilkan sekali.
-                  <code>{{ ticketToken }}</code>
-                </p>
-
-                <AppButton
-                  v-if="registration.ticket?.id"
-                  :to="{ name: 'ticket-detail', params: { id: registration.ticket.id } }"
-                  block
-                >
-                  Buka tiket digital
-                </AppButton>
-                <AppButton :to="{ name: 'registrations' }" variant="secondary" block>
-                  Registrasi saya
-                </AppButton>
-              </div>
-
-              <div v-else-if="reservationActive" class="signup-state signup-state--pending">
-                <p class="signup-state__title">Reservasi aktif</p>
-                <p class="signup-state__line">
-                  Sisa waktu pembayaran
-                  <CountdownTimer :expires-at="registration.expires_at" />
-                </p>
-
-                <AppButton
-                  v-if="registration.payment"
-                  :to="{ name: 'payment', params: { id: registration.payment.id } }"
-                  block
-                >
-                  Bayar sekarang
-                </AppButton>
-                <p v-else class="signup-card__text">
-                  Pembayaran belum tersedia untuk reservasi ini.
-                </p>
-
-                <AppButton :to="{ name: 'registrations' }" variant="secondary" block>
-                  Lihat registrasi
+              <div v-if="soldOutMessage" class="signup-state signup-state--soldout" role="alert">
+                <p class="signup-state__title">Tiket sudah habis</p>
+                <p class="signup-state__line">{{ soldOutMessage }}</p>
+                <span class="signup-soldout__note">
+                  Pendaftaran tidak berhasil. Pilih event lain atau kembali ke halaman event untuk
+                  melihat ketersediaan terbaru.
+                </span>
+                <AppButton :to="{ name: 'events' }" variant="secondary" block>
+                  Kembali ke halaman event
                 </AppButton>
               </div>
 
               <template v-else>
-                <p v-if="registration" class="signup-card__text">
-                  Registrasi sebelumnya berstatus
-                  <strong>{{ registrationStatusLabel(registration.status) }}</strong>.
-                  Anda dapat mendaftar kembali selama kuota tersedia.
-                </p>
+                <div v-if="registration?.status === 'CONFIRMED'" class="signup-state signup-state--confirmed">
+                  <p class="signup-state__title">Tiket Anda sudah aktif</p>
+                  <p v-if="registration.ticket?.ticket_code" class="signup-state__line">
+                    Kode tiket
+                    <strong>{{ registration.ticket.ticket_code }}</strong>
+                  </p>
 
-                <p v-if="registrationClosedReason" class="signup-card__closed">
-                  {{ registrationClosedReason }}
-                </p>
+                  <p v-if="ticketToken" class="signup-token">
+                    Simpan token tiket berikut sekarang. Token hanya ditampilkan sekali.
+                    <code>{{ ticketToken }}</code>
+                  </p>
 
-                <p v-else-if="!canRegister" class="signup-card__closed">
-                  Gunakan akun dengan role mahasiswa (STUDENT) untuk mendaftar event ini.
-                </p>
+                  <AppButton
+                    v-if="registration.ticket?.id"
+                    :to="{ name: 'ticket-detail', params: { id: registration.ticket.id } }"
+                    block
+                  >
+                    Buka tiket digital
+                  </AppButton>
+                  <AppButton :to="{ name: 'registrations' }" variant="secondary" block>
+                    Registrasi saya
+                  </AppButton>
+                </div>
 
-                <AppButton
-                  v-else-if="canRegister"
-                  type="button"
-                  :loading="registering"
-                  block
-                  @click="register"
-                >
-                  {{ registering ? 'Memproses…' : 'Daftar sekarang' }}
-                </AppButton>
+                <div v-else-if="reservationActive" class="signup-state signup-state--pending">
+                  <p class="signup-state__title">Reservasi aktif</p>
+                  <p class="signup-state__line">
+                    Sisa waktu pembayaran
+                    <CountdownTimer :expires-at="registration.expires_at" />
+                  </p>
+
+                  <AppButton
+                    v-if="registration.payment"
+                    :to="{ name: 'payment', params: { id: registration.payment.id } }"
+                    block
+                  >
+                    Bayar sekarang
+                  </AppButton>
+                  <p v-else class="signup-card__text">
+                    Pembayaran belum tersedia untuk reservasi ini.
+                  </p>
+
+                  <AppButton :to="{ name: 'registrations' }" variant="secondary" block>
+                    Lihat registrasi
+                  </AppButton>
+                </div>
+
+                <template v-else>
+                  <p v-if="registration" class="signup-card__text">
+                    Registrasi sebelumnya berstatus
+                    <strong>{{ registrationStatusLabel(registration.status) }}</strong>.
+                    Anda dapat mendaftar kembali selama kuota tersedia.
+                  </p>
+
+                  <p v-if="registrationClosedReason" class="signup-card__closed">
+                    {{ registrationClosedReason }}
+                  </p>
+
+                  <p v-else-if="!canRegister" class="signup-card__closed">
+                    Gunakan akun dengan role mahasiswa (STUDENT) untuk mendaftar event ini.
+                  </p>
+
+                  <AppButton
+                    v-else-if="canRegister"
+                    type="button"
+                    :loading="registering"
+                    block
+                    @click="register"
+                  >
+                    {{ registering ? 'Memproses…' : 'Daftar sekarang' }}
+                  </AppButton>
+                </template>
               </template>
             </template>
 
@@ -837,6 +920,14 @@ onMounted(async () => {
   line-height: 1.5;
 }
 
+.signup-soldout__note {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--warn);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
 .signup-state {
   display: flex;
   flex-direction: column;
@@ -853,6 +944,11 @@ onMounted(async () => {
 }
 
 .signup-state--pending {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+}
+
+.signup-state--soldout {
   border-color: var(--warn-border);
   background: var(--warn-bg);
 }

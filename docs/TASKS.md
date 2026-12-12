@@ -214,12 +214,18 @@ Pengembangan CampusEvent dibagi menjadi 11 tahap utama.
 
 ### Acceptance Criteria
 
-- [ ] Aplikasi dapat dijalankan.
-- [ ] Backend berhasil dijalankan.
-- [ ] Frontend berhasil dijalankan.
-- [ ] Koneksi database berhasil.
-- [ ] Tidak ada konfigurasi rahasia yang dimasukkan ke repository.
-- [ ] Struktur proyek sesuai ARCHITECTURE.md.
+- [x] Aplikasi dapat dijalankan.
+- [x] Backend berhasil dijalankan.
+- [x] Frontend berhasil dijalankan.
+- [x] Koneksi database berhasil.
+- [x] Tidak ada konfigurasi rahasia yang dimasukkan ke repository.
+- [x] Struktur proyek sesuai ARCHITECTURE.md.
+
+Bukti Phase 01:
+
+- Struktur `backend/` (Laravel) dan `frontend/` (Vue 3 + Vite) sesuai `docs/ARCHITECTURE.md`; entry point ada di `backend/routes/api.php` dan `frontend/src/main.js`.
+- `backend/tests/Feature/Api/HealthTest.php`; backend suite MySQL InnoDB **181 tests, 1014 assertions** (Tahap 5); frontend **41 tests** dan `npm run build` berhasil (verifikasi terbaru).
+- `backend/.env.example` tersedia dan `.gitignore` mengecualikan `.env`, `*.key`, serta `*.pem`.
 
 ---
 
@@ -315,13 +321,19 @@ Data seeder harus bersifat aman dan tidak menggunakan kredensial produksi.
 
 ### Acceptance Criteria
 
-- [ ] Semua tabel sesuai rancangan.
-- [ ] Foreign Key berfungsi.
-- [ ] Unique Constraint berfungsi.
-- [ ] Index tersedia sesuai kebutuhan.
-- [ ] Relasi Eloquent berjalan.
-- [ ] Seeder berhasil dijalankan.
-- [ ] Tidak ada struktur database yang bertentangan dengan ARCHITECTURE.md.
+- [x] Semua tabel sesuai rancangan.
+- [x] Foreign Key berfungsi.
+- [x] Unique Constraint berfungsi.
+- [x] Index tersedia sesuai kebutuhan.
+- [x] Relasi Eloquent berjalan.
+- [x] Seeder berhasil dijalankan.
+- [x] Tidak ada struktur database yang bertentangan dengan ARCHITECTURE.md.
+
+Bukti Phase 02:
+
+- Migration `2026_11_19_070001` sampai `2026_11_19_070009` mencakup `user_roles` hingga `attendances`; `2026_12_04_000001_add_inventory_check_constraints_to_events.php` menambahkan CHECK constraint inventori.
+- `backend/tests/Feature/Database/SchemaTest.php` dan `backend/tests/Feature/Event/EventInventoryIntegrityTest.php` lulus dalam full backend suite **181 tests, 1014 assertions**.
+- Model tersedia di `backend/app/Models/`; factory di `backend/database/factories/`; seeder di `backend/database/seeders/DatabaseSeeder.php` dan `DemoEventsSeeder.php`.
 
 ---
 
@@ -387,13 +399,20 @@ Satu akun dapat memiliki lebih dari satu role. Hak akses mahasiswa tetap tersedi
 
 ### Acceptance Criteria
 
-- [ ] Login berfungsi.
-- [ ] Logout berfungsi.
-- [ ] Password menggunakan hashing.
-- [ ] Setiap role memiliki hak akses yang sesuai.
-- [ ] Endpoint terlindungi.
-- [ ] Pengguna tidak dapat mengakses resource tanpa izin.
-- [ ] Pengujian autentikasi dan authorization berhasil.
+- [x] Login berfungsi.
+- [x] Logout berfungsi.
+- [x] Password menggunakan hashing.
+- [x] Setiap role memiliki hak akses yang sesuai.
+- [x] Endpoint terlindungi.
+- [x] Pengguna tidak dapat mengakses resource tanpa izin.
+- [x] Pengujian autentikasi dan authorization berhasil.
+
+Bukti Phase 03:
+
+- `backend/app/Http/Controllers/Api/V1/AuthController.php`; `AuthenticationTest.php` (20 tests), `UserManagementTest.php` (8 tests), dan `EmailVerificationTest.php` (14 tests).
+- `backend/app/Models/User.php` memakai cast `password => hashed`; `backend/routes/api.php` memakai `auth:sanctum` dan middleware `role`.
+- `backend/tests/Feature/Integration/SecurityValidationTest.php` (6 tests) membuktikan endpoint terlindungi dan akses lintas pengguna ditolak.
+- Frontend: `LoginView.vue`, `RegisterView.vue`, `stores/auth.js`, `services/api.js`, dan `router/guards.test.js`; autentikasi memakai cookie-based Sanctum, bukan token di localStorage.
 
 ---
 
@@ -444,11 +463,17 @@ Membuat halaman:
 
 ### Acceptance Criteria
 
-- [ ] Organisasi dapat dibuat.
-- [ ] Data organisasi dapat diperbarui.
-- [ ] Anggota dapat dikelola.
-- [ ] Pembatasan akses organisasi berjalan.
-- [ ] Pengujian CRUD dan authorization berhasil.
+- [x] Organisasi dapat dibuat.
+- [x] Data organisasi dapat diperbarui.
+- [x] Anggota dapat dikelola.
+- [x] Pembatasan akses organisasi berjalan.
+- [x] Pengujian CRUD dan authorization berhasil.
+
+Bukti Phase 04:
+
+- `backend/app/Http/Controllers/Api/V1/OrganizationController.php` dan `backend/app/Policies/OrganizationPolicy.php`.
+- `backend/tests/Feature/Organization/OrganizationManagementTest.php` (10 tests) mencakup CRUD, keanggotaan, dan penolakan akses lintas organisasi.
+- `frontend/src/views/organizations/OrganizationsView.vue` dan `OrganizationDetailView.vue` menyediakan daftar, detail, form, dan pengelolaan anggota.
 
 ---
 
@@ -514,12 +539,18 @@ Menguji CRUD, validasi, status event, dan authorization.
 
 ### Acceptance Criteria
 
-- [ ] Event dapat dibuat.
-- [ ] Event dapat diperbarui.
-- [ ] Event dapat ditampilkan.
-- [ ] Data event tervalidasi.
-- [ ] Hak akses penyelenggara berfungsi.
-- [ ] Pengujian event berhasil.
+- [x] Event dapat dibuat.
+- [x] Event dapat diperbarui.
+- [x] Event dapat ditampilkan.
+- [x] Data event tervalidasi.
+- [x] Hak akses penyelenggara berfungsi.
+- [x] Pengujian event berhasil.
+
+Bukti Phase 05:
+
+- `backend/app/Http/Controllers/Api/V1/EventController.php`, `backend/app/Services/EventService.php`, dan `backend/app/Policies/EventPolicy.php`.
+- `backend/tests/Feature/Event/EventManagementTest.php` (20 tests) dan `EventInventoryIntegrityTest.php` (5 tests) mencakup CRUD, validasi jadwal, status, kapasitas, dan akses penyelenggara.
+- Frontend: `EventsView.vue`, `EventDetailView.vue`, `EventFormView.vue`, dan `ManageEventsView.vue`; `EventDetailView.test.js` (7 tests).
 
 ---
 
@@ -613,14 +644,21 @@ Menguji:
 
 ### Acceptance Criteria
 
-- [ ] Mahasiswa dapat melakukan registrasi.
-- [ ] Kuota diperiksa di backend.
-- [ ] Reservasi menggunakan transaction dan locking.
-- [ ] Kuota tidak melebihi kapasitas.
-- [ ] Kuota tidak bernilai negatif.
-- [ ] Reservasi memiliki batas waktu 10 menit.
-- [ ] Registrasi ganda ditangani sesuai aturan.
-- [ ] Pengujian fitur berhasil.
+- [x] Mahasiswa dapat melakukan registrasi.
+- [x] Kuota diperiksa di backend.
+- [x] Reservasi menggunakan transaction dan locking.
+- [x] Kuota tidak melebihi kapasitas.
+- [x] Kuota tidak bernilai negatif.
+- [x] Reservasi memiliki batas waktu 10 menit.
+- [x] Registrasi ganda ditangani sesuai aturan.
+- [x] Pengujian fitur berhasil.
+
+Bukti Phase 06:
+
+- `backend/app/Http/Controllers/Api/V1/RegistrationController.php`, `backend/app/Services/RegistrationService.php`, dan `backend/app/Console/Commands/ExpireReservations.php`.
+- `backend/tests/Feature/Registration/RegistrationTest.php` (19 tests), `EventInventoryIntegrityTest.php` (5 tests), dan `TransactionIntegrityTest.php` (4 tests); termasuk `test_student_can_reserve_paid_event_for_ten_minutes` dan penanganan registrasi ganda.
+- Concurrency `backend/tests/Concurrency/run.php`: paid dan free, 100 request / 5 tiket -> 5 sukses, 95 ditolak HTTP 409, tanpa overselling (Tahap 6; `docs/HARD_PROBLEM.md`; `docs/PORTFOLIO.md` §13).
+- Frontend `frontend/src/views/events/EventDetailView.vue` dan `MyRegistrationsView.vue`; `EventDetailView.test.js` mencakup kuota habis, penolakan 409 dari backend, pencegahan submit ganda, dan error server; total `npm test` 41 tests.
 
 ---
 
@@ -703,13 +741,20 @@ Menguji:
 
 ### Acceptance Criteria
 
-- [ ] Pembayaran simulasi berjalan.
-- [ ] Status pembayaran tersimpan.
-- [ ] Pembayaran menggunakan transaction.
-- [ ] Pembayaran kedaluwarsa ditolak.
-- [ ] Tidak ada pembayaran yang menghasilkan tiket ganda.
-- [ ] Kuota diperbarui secara konsisten.
-- [ ] Pengujian pembayaran berhasil.
+- [x] Pembayaran simulasi berjalan.
+- [x] Status pembayaran tersimpan.
+- [x] Pembayaran menggunakan transaction.
+- [x] Pembayaran kedaluwarsa ditolak.
+- [x] Tidak ada pembayaran yang menghasilkan tiket ganda.
+- [x] Kuota diperbarui secara konsisten.
+- [x] Pengujian pembayaran berhasil.
+
+Bukti Phase 07:
+
+- `backend/app/Http/Controllers/Api/V1/PaymentController.php` dan `backend/app/Services/PaymentService.php`; `PaymentTest.php` (11 tests) dan `TransactionIntegrityTest.php` (4 tests).
+- Idempotency: `test_repeated_simulation_after_paid_does_not_issue_duplicate_ticket` dan `test_payment_after_reservation_expiry_is_rejected_and_quota_released_once`.
+- `backend/tests/Concurrency/run_payment.php`: 10 konfirmasi bersamaan -> tepat 1 tiket, `sold=1`, `reserved=0`.
+- Frontend `frontend/src/views/payments/PaymentView.vue`; `PaymentView.test.js`.
 
 ---
 
@@ -773,13 +818,19 @@ Menguji:
 
 ### Acceptance Criteria
 
-- [ ] Tiket dibuat setelah pembayaran berhasil.
-- [ ] QR Code unik.
-- [ ] Token tidak disimpan sebagai plaintext.
-- [ ] Tiket dapat ditampilkan.
-- [ ] Validasi QR dilakukan melalui backend.
-- [ ] Tidak ada tiket ganda.
-- [ ] Pengujian tiket berhasil.
+- [x] Tiket dibuat setelah pembayaran berhasil.
+- [x] QR Code unik.
+- [x] Token tidak disimpan sebagai plaintext.
+- [x] Tiket dapat ditampilkan.
+- [x] Validasi QR dilakukan melalui backend.
+- [x] Tidak ada tiket ganda.
+- [x] Pengujian tiket berhasil.
+
+Bukti Phase 08:
+
+- `backend/app/Services/TicketService.php`, `backend/app/Http/Controllers/Api/V1/TicketController.php`, dan `TicketTest.php` (11 tests).
+- `test_ticket_show_returns_qr_token_for_owner_and_stores_only_hash`, `test_ticket_token_is_unique_per_ticket`, dan `test_ticket_service_does_not_issue_duplicate_ticket_for_same_registration`.
+- Frontend `frontend/src/views/tickets/TicketView.vue` dan `MyTicketsView.vue`; `TicketView.test.js`.
 
 ---
 
@@ -846,12 +897,19 @@ Menguji:
 
 ### Acceptance Criteria
 
-- [ ] QR Code dapat divalidasi.
-- [ ] Tiket yang tidak valid ditolak.
-- [ ] Tiket hanya dapat digunakan untuk event yang sesuai.
-- [ ] Check-in tercatat.
-- [ ] Check-in ganda dicegah.
-- [ ] Pengujian check-in berhasil.
+- [x] QR Code dapat divalidasi.
+- [x] Tiket yang tidak valid ditolak.
+- [x] Tiket hanya dapat digunakan untuk event yang sesuai.
+- [x] Check-in tercatat.
+- [x] Check-in ganda dicegah.
+- [x] Pengujian check-in berhasil.
+
+Bukti Phase 09:
+
+- `backend/app/Http/Controllers/Api/V1/CheckInController.php` dan `backend/app/Services/CheckInService.php`.
+- `backend/tests/Feature/CheckIn/CheckInTest.php` (14 tests) dan `CheckInOfficerManagementTest.php` (14 tests), termasuk penolakan token tidak valid, event berbeda, tiket `VOID`/`USED`, dan check-in ganda.
+- `backend/tests/Concurrency/run_checkin.php`: 20 scan bersamaan -> 1 sukses, 19 ditolak HTTP 409, 1 attendance (Tahap 6).
+- Frontend `frontend/src/views/checkin/CheckInView.vue` dan `CheckInOfficersView.vue`; `CheckInView.test.js`.
 
 ---
 
@@ -928,11 +986,17 @@ Menampilkan:
 
 ### Acceptance Criteria
 
-- [ ] Dashboard sesuai role.
-- [ ] Data statistik sesuai database.
-- [ ] Laporan dapat ditampilkan.
-- [ ] Data antarorganisasi tidak bocor.
-- [ ] Pengujian dashboard dan laporan berhasil.
+- [x] Dashboard sesuai role.
+- [x] Data statistik sesuai database.
+- [x] Laporan dapat ditampilkan.
+- [x] Data antarorganisasi tidak bocor.
+- [x] Pengujian dashboard dan laporan berhasil.
+
+Bukti Phase 10:
+
+- `backend/app/Http/Controllers/Api/V1/ReportController.php` dan `backend/app/Services/ReportService.php`; `ReportTest.php` (11 tests).
+- `test_super_admin_dashboard_contains_platform_and_personal_sections`, `test_organization_admin_dashboard_is_scoped_to_owned_organizations`, `test_student_dashboard_returns_only_personal_statistics`, dan `test_organization_admin_cannot_view_reports_of_another_organization`.
+- Frontend `DashboardView.vue`, `OfficerDashboardView.vue`, `ReportView.vue`, `MyTicketsView.vue`, dan `MyRegistrationsView.vue`.
 
 ---
 
@@ -1090,22 +1154,29 @@ Memastikan:
 
 ### Acceptance Criteria
 
-- [ ] Seluruh fitur utama berjalan.
-- [ ] Seluruh modul terintegrasi.
-- [ ] Tidak ada bug kritis yang belum diselesaikan.
-- [ ] Pengujian unit berhasil sesuai kriteria.
-- [ ] Pengujian integrasi berhasil sesuai kriteria.
-- [ ] Pengujian fitur berhasil sesuai kriteria.
-- [ ] Pengujian end-to-end berhasil.
-- [ ] Pengujian concurrency berhasil.
-- [ ] Skenario 100 request dan 5 tiket tersisa menghasilkan tepat 5 reservasi berhasil dan 95 ditolak.
-- [ ] Tidak terjadi overselling.
-- [ ] Tidak terjadi kuota negatif.
-- [ ] Transaction dan rollback berjalan sesuai kebutuhan.
-- [ ] Tidak terjadi penerbitan tiket ganda.
-- [ ] Check-in ganda dicegah.
-- [ ] Dokumentasi lengkap dan sinkron.
-- [ ] Repository siap diperiksa.
+- [x] Seluruh fitur utama berjalan.
+- [x] Seluruh modul terintegrasi.
+- [x] Tidak ada bug kritis yang belum diselesaikan.
+- [x] Pengujian unit berhasil sesuai kriteria.
+- [x] Pengujian integrasi berhasil sesuai kriteria.
+- [x] Pengujian fitur berhasil sesuai kriteria.
+- [x] Pengujian end-to-end berhasil.
+- [x] Pengujian concurrency berhasil.
+- [x] Skenario 100 request dan 5 tiket tersisa menghasilkan tepat 5 reservasi berhasil dan 95 ditolak.
+- [x] Tidak terjadi overselling.
+- [x] Tidak terjadi kuota negatif.
+- [x] Transaction dan rollback berjalan sesuai kebutuhan.
+- [x] Tidak terjadi penerbitan tiket ganda.
+- [x] Check-in ganda dicegah.
+- [x] Dokumentasi lengkap dan sinkron. — Bukti: `LICENSE` (MIT License, Copyright (c) 2026 Elfend11) dan `docs/PRIVACY_POLICY.md` (draf, Bagian 1–13; belum disahkan sebagai kebijakan resmi atau untuk production).
+- [x] Repository siap diperiksa. — Kode, test, dan build siap direview; CI commit `b4e0736` sukses, sedangkan CI untuk perubahan lokal terbaru belum dijalankan.
+
+Bukti Phase 11:
+
+- `backend/tests/Feature/Integration/EndToEndFlowTest.php`, `TransactionIntegrityTest.php`, `SecurityValidationTest.php`, dan `EdgeCaseFlowTest.php` lulus dalam full backend suite **181 tests, 1014 assertions** (Tahap 5).
+- `backend/tests/Concurrency/run.php`: paid dan free, 100 request / 5 tiket -> 5 sukses, 95 ditolak HTTP 409, tanpa overselling; `run_payment.php`, `run_expiry.php`, `run_checkin.php`, dan `run_capacity.php` PASS (Tahap 6; `docs/HARD_PROBLEM.md`; `docs/PORTFOLIO.md` §13).
+- Frontend: `npm test` **41 tests di 10 file**, `npm run build` berhasil, dan `git diff --check` bersih (verifikasi terbaru); `EventDetailView.test.js` mencakup penolakan HTTP 409 akibat kuota habis.
+- Dokumentasi yang tersedia: `README.md`, `docs/REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/RULES.md`, `docs/TASKS.md`, `docs/DEPLOYMENT.md`, `docs/HARD_PROBLEM.md`, `docs/DEMO.md`, `docs/PORTFOLIO.md`, `docs/PRIVACY_POLICY.md`, `docs/ui-ux-checkpoint.md`, dan `LICENSE`. Catatan terbuka lain (audit dependency development dan CI perubahan lokal) tercatat pada Tahap 4–6.
 
 ---
 
@@ -1215,98 +1286,98 @@ Gunakan status berikut untuk memantau perkembangan:
 
 ### Phase 01 — Project Preparation
 
-- [x] Task 1.1 Documentation Review
-- [x] Task 1.2 Repository Inspection
-- [x] Task 1.3 Environment Setup
-- [x] Task 1.4 Database Connection
-- [x] Task 1.5 Initial Application Setup
+- [x] Task 1.1 Documentation Review — `docs/REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/RULES.md`, `docs/TASKS.md`, `README.md`.
+- [x] Task 1.2 Repository Inspection — struktur `backend/` dan `frontend/`; riwayat Git commit `14fc315`.
+- [x] Task 1.3 Environment Setup — `backend/composer.json` (PHP `^8.2`), `frontend/package.json`, `frontend/vite.config.js`, `backend/config/sanctum.php`; CI memakai PHP 8.5.
+- [x] Task 1.4 Database Connection — `backend/database/migrations/*`, `backend/phpunit.xml`, `SchemaTest::test_tables_use_innodb`; suite berjalan pada MySQL InnoDB.
+- [x] Task 1.5 Initial Application Setup — `backend/routes/api.php`, `frontend/src/main.js`, `frontend/src/App.vue`, `HealthTest.php`; `npm run build` berhasil.
 
 ### Phase 02 — Database
 
-- [x] Task 2.1 Database Structure Review
-- [x] Task 2.2 Migration Development
-- [x] Task 2.3 Model Development
-- [x] Task 2.4 Database Constraints
-- [x] Task 2.5 Factory and Seeder
-- [x] Task 2.6 Database Validation
+- [x] Task 2.1 Database Structure Review — `docs/ARCHITECTURE.md` dan `backend/database/migrations/`.
+- [x] Task 2.2 Migration Development — migration `2026_11_19_070001` sampai `2026_11_19_070009`.
+- [x] Task 2.3 Model Development — `backend/app/Models/*`; relasi diuji melalui `SchemaTest.php` dan feature tests.
+- [x] Task 2.4 Database Constraints — `SchemaTest.php`, `EventInventoryIntegrityTest.php`, dan migration CHECK constraint `2026_12_04_000001`.
+- [x] Task 2.5 Factory and Seeder — `backend/database/factories/*`, `DatabaseSeeder.php`, `DemoEventsSeeder.php`.
+- [x] Task 2.6 Database Validation — `SchemaTest.php`; full backend suite **181 tests, 1014 assertions**.
 
 ### Phase 03 — Authentication & RBAC
 
-- [x] Task 3.1 Authentication
-- [x] Task 3.2 User Management
-- [x] Task 3.3 RBAC Implementation
-- [x] Task 3.4 Authorization
-- [x] Task 3.5 Frontend Authentication
+- [x] Task 3.1 Authentication — `AuthController.php`; `AuthenticationTest.php` (20 tests).
+- [x] Task 3.2 User Management — `UserController.php`, `UserManagementTest.php`, `ProfileView.vue`.
+- [x] Task 3.3 RBAC Implementation — `UserRole.php`, `UserRoleAssignment.php`, `EnsureUserHasRole.php`; `SecurityValidationTest.php`.
+- [x] Task 3.4 Authorization — `routes/api.php` (`auth:sanctum`, middleware `role`), policies; `SecurityValidationTest.php` (6 tests).
+- [x] Task 3.5 Frontend Authentication — `LoginView.vue`, `RegisterView.vue`, `stores/auth.js`, `services/api.js`, `router/guards.test.js`.
 
 ### Phase 04 — Organization Management
 
-- [x] Task 4.1 Organization API
-- [x] Task 4.2 Organization Membership
-- [x] Task 4.3 Frontend Organization Management
-- [x] Task 4.4 Organization Authorization Testing
+- [x] Task 4.1 Organization API — `OrganizationController.php`; `OrganizationManagementTest.php`.
+- [x] Task 4.2 Organization Membership — migration `organization_members`, `OrganizationPolicy.php`, `OrganizationDetailView.vue`.
+- [x] Task 4.3 Frontend Organization Management — `OrganizationsView.vue` dan `OrganizationDetailView.vue`.
+- [x] Task 4.4 Organization Authorization Testing — `OrganizationManagementTest.php` (10 tests), termasuk akses lintas organisasi.
 
 ### Phase 05 — Event Management
 
-- [x] Task 5.1 Event API
-- [x] Task 5.2 Event Attributes
-- [x] Task 5.3 Event Business Rules
-- [x] Task 5.4 Frontend Event Management
-- [x] Task 5.5 Event Testing
+- [x] Task 5.1 Event API — `EventController.php`, `EventService.php`, `EventManagementTest.php`.
+- [x] Task 5.2 Event Attributes — migration `events`, `Event.php`, `EventFormView.vue`.
+- [x] Task 5.3 Event Business Rules — `EventService.php`, `EventInventoryIntegrityTest.php`.
+- [x] Task 5.4 Frontend Event Management — `EventsView.vue`, `EventDetailView.vue`, `EventFormView.vue`, `ManageEventsView.vue`.
+- [x] Task 5.5 Event Testing — `EventManagementTest.php` (20 tests) dan `EventInventoryIntegrityTest.php` (5 tests).
 
 ### Phase 06 — Registration & Reservation
 
-- [x] Task 6.1 Registration API
-- [x] Task 6.2 Ticket Inventory
-- [x] Task 6.3 Reservation Service
-- [x] Task 6.4 Reservation Expiration Foundation
-- [x] Task 6.5 Frontend Registration
-- [x] Task 6.6 Registration Testing
+- [x] Task 6.1 Registration API — `RegistrationController.php`, `StoreRegistrationRequest.php`, `RegistrationTest.php`.
+- [x] Task 6.2 Ticket Inventory — `Event::availableQuota()`, CHECK constraint inventori, `EventInventoryIntegrityTest.php`.
+- [x] Task 6.3 Reservation Service — `RegistrationService.php` (transaction + `lockForUpdate`); `test_student_can_reserve_paid_event_for_ten_minutes`.
+- [x] Task 6.4 Reservation Expiration Foundation — `RegistrationService::expire()`, `ExpireReservations.php`, `test_expiration_command_releases_quota_only_once`.
+- [x] Task 6.5 Frontend Registration — `EventDetailView.vue`, `MyRegistrationsView.vue`, `EventDetailView.test.js`.
+- [x] Task 6.6 Registration Testing — `RegistrationTest.php` (19 tests), `TransactionIntegrityTest.php`, `run.php` (5/95, HTTP 409), dan `EventDetailView.test.js` (7 tests).
 
 ### Phase 07 — Simulated Payment
 
-- [x] Task 7.1 Payment API
-- [x] Task 7.2 Payment Simulation
-- [x] Task 7.3 Payment Confirmation Service
-- [x] Task 7.4 Idempotency
-- [x] Task 7.5 Frontend Payment
-- [x] Task 7.6 Payment Testing
+- [x] Task 7.1 Payment API — `PaymentController.php`, `PaymentService.php`, `PaymentTest.php`.
+- [x] Task 7.2 Payment Simulation — `PaymentService::simulate`, `PaymentView.vue`.
+- [x] Task 7.3 Payment Confirmation Service — `PaymentService.php` (transaction/lock), `PaymentTest.php`, `TransactionIntegrityTest.php`.
+- [x] Task 7.4 Idempotency — `test_repeated_simulation_after_paid_does_not_issue_duplicate_ticket`; `run_payment.php`.
+- [x] Task 7.5 Frontend Payment — `PaymentView.vue`, `PaymentView.test.js`.
+- [x] Task 7.6 Payment Testing — `PaymentTest.php` (11 tests), `run_payment.php`.
 
 ### Phase 08 — E-Ticket & QR Code
 
-- [x] Task 8.1 Ticket Generation
-- [x] Task 8.2 QR Code Generation
-- [x] Task 8.3 Ticket Validation API
-- [x] Task 8.4 Frontend E-Ticket
-- [x] Task 8.5 Ticket Testing
+- [x] Task 8.1 Ticket Generation — `TicketService.php`, `TicketTest.php`.
+- [x] Task 8.2 QR Code Generation — `TicketService.php`; `test_ticket_show_returns_qr_token_for_owner_and_stores_only_hash`.
+- [x] Task 8.3 Ticket Validation API — `TicketController.php`, `TicketTest.php`.
+- [x] Task 8.4 Frontend E-Ticket — `TicketView.vue`, `MyTicketsView.vue`, `TicketView.test.js`.
+- [x] Task 8.5 Ticket Testing — `TicketTest.php` (11 tests).
 
 ### Phase 09 — Check-in Management
 
-- [x] Task 9.1 Check-in API
-- [x] Task 9.2 Check-in Service
-- [x] Task 9.3 Transactional Check-in
-- [x] Task 9.4 Frontend Check-in
-- [x] Task 9.5 Check-in Testing
+- [x] Task 9.1 Check-in API — `CheckInController.php`, `CheckInTest.php`.
+- [x] Task 9.2 Check-in Service — `CheckInService.php`, `CheckInTest.php`.
+- [x] Task 9.3 Transactional Check-in — `CheckInService.php` (transaction/lock); `run_checkin.php` (1 sukses, 19 ditolak HTTP 409).
+- [x] Task 9.4 Frontend Check-in — `CheckInView.vue`, `CheckInOfficersView.vue`, `CheckInView.test.js`.
+- [x] Task 9.5 Check-in Testing — `CheckInTest.php` (14 tests), `CheckInOfficerManagementTest.php` (14 tests), `run_checkin.php`.
 
 ### Phase 10 — Dashboard & Reporting
 
-- [x] Task 10.1 Dashboard API
-- [x] Task 10.2 Super Admin Dashboard
-- [x] Task 10.3 Organization Dashboard
-- [x] Task 10.4 Student Dashboard
-- [x] Task 10.5 Reporting
-- [x] Task 10.6 Dashboard Testing
+- [x] Task 10.1 Dashboard API — `ReportController.php`, `ReportService.php`, `ReportTest.php`.
+- [x] Task 10.2 Super Admin Dashboard — `DashboardView.vue`; `test_super_admin_dashboard_contains_platform_and_personal_sections`.
+- [x] Task 10.3 Organization Dashboard — `DashboardView.vue`; `test_organization_admin_dashboard_is_scoped_to_owned_organizations`.
+- [x] Task 10.4 Student Dashboard — `DashboardView.vue`, `MyTicketsView.vue`, `MyRegistrationsView.vue`; `test_student_dashboard_returns_only_personal_statistics`.
+- [x] Task 10.5 Reporting — `ReportView.vue`, `ReportController.php`, `ReportTest.php`.
+- [x] Task 10.6 Dashboard Testing — `ReportTest.php` (11 tests).
 
 ### Phase 11 — Integration & Final Validation
 
-- [x] Task 11.1 End-to-End Integration
-- [x] Task 11.2 The 30% Hard Problem Diagnostic
-- [x] Task 11.3 Critical Concurrency Test
-- [x] Task 11.4 ACID and Rollback Testing
-- [x] Task 11.5 Deadlock and Idempotency Testing
-- [x] Task 11.6 Security Validation
-- [x] Task 11.7 Final Functional Testing
-- [x] Task 11.8 UI and Application Validation
-- [x] Task 11.9 Documentation and Repository Validation
+- [x] Task 11.1 End-to-End Integration — `EndToEndFlowTest.php`.
+- [x] Task 11.2 The 30% Hard Problem Diagnostic — `docs/HARD_PROBLEM.md`; runner `backend/tests/Concurrency/run*.php`.
+- [x] Task 11.3 Critical Concurrency Test — `run.php`: paid/free 100 request, 5 tiket -> 5 sukses, 95 ditolak HTTP 409, tanpa overselling (Tahap 6).
+- [x] Task 11.4 ACID and Rollback Testing — `TransactionIntegrityTest.php` (4 tests), `PaymentTest.php`.
+- [x] Task 11.5 Deadlock and Idempotency Testing — `run_payment.php`, `run_expiry.php`, `run_checkin.php`; test idempotency di `PaymentTest.php` dan `RegistrationTest.php`.
+- [x] Task 11.6 Security Validation — `SecurityValidationTest.php` (6 tests); `docs/PORTFOLIO.md`.
+- [x] Task 11.7 Final Functional Testing — backend **181 tests, 1014 assertions**; frontend **41 tests**; `npm run build` berhasil.
+- [x] Task 11.8 UI and Application Validation — `docs/ui-ux-checkpoint.md`; `EventDetailView.test.js`; `npm test` dan `npm run build`.
+- [x] Task 11.9 Documentation and Repository Validation — dokumen utama tersedia; `.gitignore` mengecualikan secret; catatan terbuka: lisensi/privasi dan CI perubahan lokal (Tahap 3-6).
 
 ### Phase 11 Execution Evidence
 
@@ -1314,14 +1385,14 @@ Gunakan status berikut untuk memantau perkembangan:
 - ACID/rollback: `backend/tests/Feature/Integration/TransactionIntegrityTest.php` and `backend/tests/Feature/Payment/PaymentTest.php`.
 - Security: `backend/tests/Feature/Integration/SecurityValidationTest.php`.
 - Concurrency evidence and reproduction commands: `docs/HARD_PROBLEM.md`.
-  - `php tests/Concurrency/run.php` (paid and free, 100 requests / 5 tickets)
+  - `php tests/Concurrency/run.php` (paid and free, 100 requests / 5 tickets: 5 sukses, 95 ditolak HTTP 409, tanpa overselling)
   - `php tests/Concurrency/run_payment.php` (10 concurrent confirmations, 1 ticket)
-  - `php tests/Concurrency/run_checkin.php` (20 concurrent scans, 1 attendance)
+  - `php tests/Concurrency/run_checkin.php` (20 concurrent scans, 1 attendance, 19 ditolak HTTP 409)
   - `php tests/Concurrency/run_expiry.php` (10 concurrent expiration processes, 1 release each)
   - `php tests/Concurrency/run_capacity.php` (concurrent registrations vs. capacity updates)
 - Full backend suite: 122 tests, 628 assertions (snapshot historis Tahap 11). Verifikasi 2026-12-05: **181 tests, 1014 assertions** pada MySQL InnoDB.
-- Frontend tests: **38 tests** di 10 file melalui `npm test` (Vitest + Vue Test Utils).
-- Frontend production build: `npm run build` successful.
+- Frontend tests: **41 tests** di 10 file melalui `npm test` (Vitest + Vue Test Utils); termasuk penolakan HTTP 409 kuota habis, pencegahan submit ganda, dan sanitasi error server di `frontend/src/views/events/EventDetailView.test.js`.
+- Frontend production build: `npm run build` successful; `git diff --check` bersih pada file yang diubah untuk penanganan penolakan kuota.
 - Panduan demo final dan skenario presentasi: `docs/DEMO.md`.
 
 ### Final Review Fixes
@@ -1413,7 +1484,8 @@ Status: **AWAITING USER REVIEW**. Tidak ada perubahan requirement bisnis, alur r
 - [x] Menambahkan `.github/workflows/ci.yml` untuk backend test + Composer audit (MySQL 8) dan frontend build. Per 2026-12-05 workflow sudah dijalankan untuk `b4e0736` dan sukses (lihat Tahap 6).
 - [x] Menambahkan `docs/DEPLOYMENT.md` berisi checklist HTTPS/trusted proxy, cookie/Sanctum, secret, migrasi, scheduler/queue, backup/restore, monitoring, dan rollback. Deployment production belum dilakukan.
 - [x] Menjalankan workflow CI pertama kali dan mencatat hasilnya — selesai untuk `b4e0736` pada 2026-12-05; run push `47331516237` dan pull request `47331749968` sukses (lihat Tahap 6).
-- [ ] Menetapkan lisensi proyek dan kebijakan privasi/retensi data (keputusan pemilik data).
+- [x] Menetapkan lisensi proyek — MIT, Copyright (c) 2026 Elfend11, disetujui pemilik proyek dan dicantumkan pada `LICENSE`.
+- [ ] Menetapkan kebijakan privasi/retensi untuk penggunaan resmi — `docs/PRIVACY_POLICY.md` tersedia sebagai draf; identitas operator, dasar hukum, masa retensi, kontak resmi, dan informasi operasional lain masih perlu dikonfirmasi.
 
 Bukti pengujian tindak lanjut: `composer audit` tanpa advisory, seluruh backend test lulus, dan `npm run build` lulus (angka aktual dicatat pada laporan sesi/`docs/PORTFOLIO.md`).
 
@@ -1432,8 +1504,8 @@ Status: **SELESAI DENGAN CATATAN**. Tidak ada perubahan requirement atau aturan 
 - [x] Menambahkan Vitest + Vue Test Utils (9 file, 36 test) dan script `test`/`test:watch`.
 - [x] CI menjalankan backend test + Composer audit dan frontend `npm test` + `npm run build`.
 - [x] Menyinkronkan `ARCHITECTURE.md`, `RULES.md`, `HARD_PROBLEM.md`, `TASKS.md`, `README.md`, dan `ui-ux-checkpoint.md`.
-- [ ] Workflow CI pertama kali di GitHub Actions belum dijalankan pada sesi ini.
-- [ ] `npm audit` penuh masih melaporkan 5 kerentanan moderate pada dependency development; `npm audit --omit=dev` bersih.
+- [x] Workflow CI pertama kali di GitHub Actions sudah dijalankan dan sukses untuk `b4e0736`: run push `47331516237` dan pull request `47331749968` (diverifikasi pada Tahap 5/6).
+- [ ] `npm audit` penuh masih melaporkan 5 kerentanan moderate pada dependency development; `npm audit --omit=dev` bersih. — Verifikasi audit terbaru: `npm audit --omit=dev` 0 vulnerability; `npm audit` penuh 5 moderate melalui `@vue/test-utils`/`js-beautify`/`glob`/`minimatch`.
 
 Bukti verifikasi 2026-12-04:
 
@@ -1470,7 +1542,7 @@ Status: **SELESAI UNTUK BUKTI LOKAL; CI MENUNGGU PUSH**. Tidak ada perubahan fit
 - [x] Meninjau kelima runner (`run.php`, `run_payment.php`, `run_expiry.php`, `run_checkin.php`, `run_capacity.php`) dan worker-nya: nama database unik, allowlist, guard nama terlindungi, loopback-only, guard `APP_ENV`, dan drop hanya database yang dibuat.
 - [x] Mereproduksi kegagalan barrier intermiten (`Workers did not reach the start barrier in time`, exit 2) yang meninggalkan gate dan worker yatim.
 - [x] Memperbaiki `tests/Concurrency/support/concurrency.php`: deteksi worker keluar sebelum barrier via `proc_get_status()`, laporkan exit code/stdout/stderr anak, dan selalu bersihkan worker serta gate pada sukses maupun gagal. Assertion runner tidak diubah.
-- [x] Menjalankan `run.php` — paid 5 sukses/95 ditolak (`reserved=5`, `sold=0`), free 5 sukses/95 ditolak (`sold=5`, 5 tiket).
+- [x] Menjalankan `run.php` — paid 5 sukses/95 ditolak HTTP 409 (`reserved=5`, `sold=0`, 5 payment, 0 tiket), free 5 sukses/95 ditolak HTTP 409 (`sold=5`, `reserved=0`, 5 tiket), tanpa overselling.
 - [x] Menjalankan `run_payment.php` — 10 konfirmasi, tepat 1 tiket, `sold=1`, `reserved=0`; PASS berulang (6+ run) setelah perbaikan.
 - [x] Menjalankan `run_expiry.php` — 10 proses, 5 kedaluwarsa, 5 pelepasan kuota, `reserved=0`; PASS berulang (6+ run).
 - [x] Menjalankan `run_checkin.php` — 20 percobaan, 1 sukses, 19 ditolak (409), 1 attendance, tiket `USED`.
