@@ -93,8 +93,10 @@ The backend port must match the Vite proxy in `frontend/vite.config.js`, which
 targets `http://localhost:8001`. If you prefer port 8000, change both the
 `artisan serve` command and the proxy target together.
 
-The seeder creates only one Super Admin account from `backend/.env`.
-The account is marked email-verified and can log in immediately.
+`DatabaseSeeder` creates the environment-based Super Admin and then runs
+`DemoAccountsSeeder`. The demo seeder is idempotent and creates three explicitly
+named development accounts: Admin, Student, and CIO. It must not be assumed to
+run in production.
 
 Students can create their own account from the frontend registration page
 (`/register`), which calls `POST /api/v1/auth/register`. Registration does not

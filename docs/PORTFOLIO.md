@@ -10,7 +10,7 @@
 
 ## 1. Tujuan dan cakupan aplikasi
 
-CampusEvent adalah platform web kampus untuk menemukan dan mengelola event, pendaftaran, reservasi kuota, tiket QR, check-in, dan laporan. Mahasiswa, admin organisasi, petugas check-in, dan super admin memiliki cakupan akses berbeda.
+CampusEvent adalah platform web kampus untuk menemukan dan mengelola event, pendaftaran, reservasi kuota, tiket QR, check-in, dan laporan. Empat konteks aktor final adalah User/Mahasiswa, Admin platform, CIO, dan Staff event. Context CIO/Staff tidak menggantikan identitas User.
 
 Sumber kebutuhan aplikasi adalah [REQUIREMENTS.md](./REQUIREMENTS.md): tujuan, aktor, functional/non-functional requirements, aturan bisnis, acceptance criteria, dan batas scope v1. Pembatalan mandiri mahasiswa dan payment gateway sungguhan secara eksplisit di luar scope saat ini.
 
@@ -68,7 +68,19 @@ Suite backend mencakup feature/integration test untuk auth, OTP, role, privacy r
 3. **Privasi operasional belum lengkap.** `docs/PRIVACY_POLICY.md` tersedia sebagai draf yang merangkum implementasi, tetapi belum disahkan sebagai kebijakan resmi atau untuk production. Identitas operator, dasar hukum, masa retensi, kontak resmi, dan prosedur operasional masih perlu dikonfirmasi.
 4. **Lisensi proyek ditetapkan MIT.** `composer.json` dan `LICENSE` menyatakan MIT; pemegang hak cipta pada `LICENSE` adalah `2026 Elfend11`. Package frontend bersifat private dan tidak menyatakan license. Metadata `package-lock.json` mencakup MIT, MPL-2.0, ISC, Apache-2.0, BSD, dan 0BSD. `composer.lock` juga memuat `phpoption/phpoption` Apache-2.0 serta `nette/schema` dan `nette/utils` dengan metadata pilihan BSD-3-Clause/GPL-2.0/GPL-3.0. Ini bukan penilaian hukum; kewajiban dependency tetap perlu ditinjau sebelum publikasi/distribusi.
 
-## 6. Dokumentasi, onboarding, dan status dinamis
+## 6. Sinkronisasi navigasi dan workspace terbaru
+
+Versi frontend setelah audit UI/UX menggunakan satu navbar global berbasis konteks:
+
+- Mahasiswa biasa: Beranda, Jelajahi Event, Dashboard, Tiket.
+- Staff aktif: Beranda, Organisasi, Lihat Situs, profil akun.
+- CIO: Dashboard, Organisasi, Transfer CIO, Lihat Situs.
+- Admin: Dashboard, Manajemen Organisasi, Profil Admin, Lihat Situs.
+
+Perubahan ini adalah frontend-navigation behavior dan tidak mengubah role global,
+authorization backend, lifecycle Staff, atau mekanisme check-in.
+
+## 7. Dokumentasi, onboarding, dan status dinamis
 
 Dokumen inti cukup kuat untuk memahami intent, data flow, role, aturan transaksi, dan urutan kerja. Root [README.md](../README.md) berisi setup lokal, email OTP, test, dan reproduksi concurrency; [TASKS.md](./TASKS.md) mencatat roadmap dan evidence.
 
@@ -81,7 +93,7 @@ Ada beberapa gap pemeliharaan dokumentasi:
 
 **Rekomendasi snapshot:** jadikan satu lokasi sebagai status terkini dengan tanggal dan command evidence; tandai catatan lama sebagai historis; perbarui README backend/frontend khusus project; hindari mengulang tabel dan angka test di banyak Markdown. **Tindak lanjut 2026-12-02:** README sudah diganti, angka historis diberi label snapshot, dan status terbaru dirujuk ke `docs/ui-ux-checkpoint.md` serta §10 dokumen ini.
 
-## 7. Kesiapan deployment dan technical debt
+## 8. Kesiapan deployment dan technical debt
 
 **Belum siap untuk production release berdasarkan bukti saat ini.** Advisory Composer sudah ditangani dan `.github/workflows/ci.yml` sudah ditambahkan serta sudah dijalankan sukses di GitHub Actions untuk `b4e0736` (lihat §12). Namun tidak ada konfigurasi Docker/compose atau deployment pipeline yang tercatat, dan tidak ada deployment production yang pernah dilakukan atau diverifikasi. `.env.example` masih berorientasi `local` (debug/insecure cookie); production membutuhkan konfigurasi secret, `APP_DEBUG=false`, HTTPS, secure cookie/CORS origin yang dibatasi, trusted proxy, migrasi terencana, scheduler/queue worker, backup/restore, logging/monitoring, dan uji health/rollback. Checklist-nya ada di [`DEPLOYMENT.md`](./DEPLOYMENT.md), tetapi dokumen tersebut bukan bukti deployment berhasil.
 
@@ -94,17 +106,17 @@ Technical debt yang terlihat dan proporsional untuk ditangani:
 5. **Status lisensi dan privasi.** Lisensi MIT telah disetujui dan dicantumkan pada `LICENSE`. Kebijakan privasi/retensi tersedia sebagai draf; konfirmasi informasi operator, hukum, retensi, kontak resmi, dan operasional sebelum disahkan atau digunakan untuk production.
 6. **Selesai 2026-12-02.** Ganti README scaffold dengan panduan project-specific dan selaraskan status TASKS/checkpoint/PORTFOLIO.
 
-## 8. Trade-off waktu, kualitas, biaya, dan ketergantungan AI
+## 9. Trade-off waktu, kualitas, biaya, dan ketergantungan AI
 
 Desain saat ini mengutamakan integritas kuota dan keamanan dibanding implementasi sederhana: row lock/transaksi menambah kompleksitas dan kontensi, tetapi melindungi invariant tiket; cookie auth memerlukan konfigurasi CSRF/CORS/session yang benar, tetapi menghindari penyimpanan bearer token di browser. AI dapat mempercepat scaffolding dan dokumentasi, sementara review, testing real DB, audit dependency, dan pemahaman manusia tetap memerlukan waktu.
 
 Repository tidak mencatat jam kerja, biaya token/tooling, atau baseline produktivitas. Karena itu tidak ada klaim penghematan atau cost-benefit numerik. Risiko ketergantungan utama adalah menerima kode/keputusan tanpa bisa menjelaskan konsekuensinya, status dokumen usang, dan false confidence dari test terbatas. Mitigasi yang proporsional: human review untuk perubahan security/transaksi, developer walkthrough alur reservasi/payment/check-in, serta metrik waktu/biaya hanya bila evaluasi akademik memang memerlukannya.
 
-## 9. Kesimpulan
+## 10. Kesimpulan
 
 CampusEvent memiliki spesifikasi dan pemisahan modul yang memberi dasar engineering cukup baik, test backend yang substantif, serta bukti concurrency terdokumentasi. Penggunaan AI dibatasi secara tertulis, tetapi tanggung jawab dan pemahaman manusia tidak dapat disimpulkan dari artefak AI saja. Setelah tindak lanjut 2026-12-02 dan audit 2026-12-04, dependency security, konsistensi PHP, README onboarding, CI dasar, invariant inventori database, dan test frontend sudah ditangani. Lisensi MIT telah ditetapkan; kebijakan privasi/retensi masih berupa draf dan memerlukan konfirmasi sebelum penggunaan resmi. Verifikasi CI untuk perubahan lokal, screenshot acuan UI, dan deployment production yang benar-benar dijalankan juga masih terbuka. Temuan ini adalah rekomendasi proses dan kesiapan; bukan perubahan requirement aplikasi.
 
-## 10. Tindak lanjut setelah snapshot (2026-12-02)
+## 11. Tindak lanjut setelah snapshot (2026-12-02)
 
 Perubahan berikut berada pada working tree setelah snapshot `de07f6e` dan belum di-commit. Status dibedakan antara selesai, belum diuji, dan masih rekomendasi.
 
@@ -122,7 +134,7 @@ Perubahan berikut berada pada working tree setelah snapshot `de07f6e` dan belum 
 
 Verifikasi tindak lanjut 2026-12-02: `composer audit` 0 advisory; snapshot backend saat itu 140 tests/737 assertions; `npm run build` lulus. Angka terbaru ada di §12–§13. Workflow CI kemudian dieksekusi untuk `b4e0736` dan sukses; lihat §12.
 
-## 11. Tindak lanjut audit (2026-12-04)
+## 12. Tindak lanjut audit (2026-12-04)
 
 Audit menyeluruh menemukan race pada update kapasitas, urutan locking yang tidak seragam, invariant inventori yang hanya dijaga aplikasi, runner concurrency yang berisiko, cakupan edge case yang tipis, tidak adanya test frontend, dan dokumentasi yang tidak sinkron. Perubahan berikut sudah diimplementasikan dan diverifikasi lokal:
 
@@ -139,7 +151,7 @@ Audit menyeluruh menemukan race pada update kapasitas, urutan locking yang tidak
 
 Verifikasi aktual 2026-12-04: `php artisan test --compact` **180 tests, 994 assertions lulus**; `npm test` **36 tests lulus**; `npm run build` lulus; `composer audit` 0 advisory; `npm audit --omit=dev` 0 vulnerability (audit penuh masih 5 moderate pada dependency development). Runner `run.php`, `run_payment.php`, `run_expiry.php`, `run_checkin.php`, dan `run_capacity.php` PASS pada MySQL 8.0.30 InnoDB, tanpa menyentuh database development. Workflow CI kemudian dijalankan untuk `b4e0736` dan sukses; lihat §12.
 
-## 12. Verifikasi lanjutan laporan CIO dan regresi penuh (2026-12-05)
+## 13. Verifikasi lanjutan laporan CIO dan regresi penuh (2026-12-05)
 
 Perubahan `b4e0736` (`fix: secure CIO report access and privacy`) mengubah `EventPolicy`, `ReportService`, dan `ReportTest`. Checkpoint 001 mencatat bahwa `ReportTest` belum dijalankan setelah perubahan tersebut. Verifikasi dilanjutkan tanpa mengubah kode aplikasi:
 
@@ -155,7 +167,7 @@ Perubahan `b4e0736` (`fix: secure CIO report access and privacy`) mengubah `Even
 
 Catatan: runner konkuren proses-level (`tests/Concurrency/run*.php`) tidak dijalankan ulang pada sesi ini karena berada di luar `php artisan test` dan melibatkan database sementara. Bukti PASS 2026-12-04 di §11 menjadi rujukan saat itu; verifikasi ulang proses-level dicatat di §13.
 
-## 13. Checkpoint 003 — Verifikasi concurrency proses-level dan status CI (2026-12-05)
+## 14. Checkpoint 003 — Verifikasi concurrency proses-level dan status CI (2026-12-05)
 
 Checkpoint ini menjalankan ulang seluruh runner konkuren proses-level terhadap database sementara yang terisolasi, bukan database development `campusevent`.
 

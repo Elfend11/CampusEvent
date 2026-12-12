@@ -4,8 +4,8 @@
 **Project:** CampusEvent  
 **Project Name:** Integrated Campus Event & Ticketing Management System  
 **Document:** Development Roadmap & AI Execution Plan  
-**Version:** 1.6<br>
-**Status:** Approved Product Scope Baseline; Implementation Pending<br>
+**Version:** 1.7<br>
+**Status:** Approved Product Scope Baseline; Phase 1–8 implemented; D-10 and production readiness remain open<br>
 **Development Strategy:** Sequential Task Execution  
 **Primary Objective:** Membangun sistem manajemen event dan tiket kampus secara bertahap, terstruktur, teruji, dan sesuai dengan seluruh dokumentasi proyek.
 
@@ -1190,11 +1190,11 @@ Bukti Phase 11:
 
 Phase 01–11 and their evidence record the earlier implementation baseline. They do not prove implementation of the subsequently approved D-01–D-10 scope below. Role names used in those historical phases (including Super Admin, Admin Organisasi, Petugas Check-in, and Mahasiswa) are legacy implementation terminology, not automatic equivalents for target contexts Admin, CIO, Staff, and User. Existing transaction, locking, inventory, expiry, idempotency, and overselling protections remain required and must be preserved while implementing these phases.
 
-Setiap phase berikut berstatus awal belum dikerjakan, kecuali Phase 19 yang diblokir oleh kebutuhan verifikasi database. Tidak ada migration atau pemetaan data legacy yang boleh dibuat sebelum blocker tersebut diselesaikan.
+Status phase berikut diperbarui berdasarkan implementasi dan bukti pengujian. Phase 19 tetap diblokir oleh kebutuhan verifikasi database; tidak ada pemetaan data legacy yang boleh dilakukan tanpa persetujuan per record.
 
 ## PHASE 12 — ORGANIZATION STATUS LIFECYCLE (D-01)
 
-**Status:** NOT STARTED
+**Status:** COMPLETED
 **Dependency:** Tidak ada.
 
 ### Task 12.1 — Enforce Organization Status Rules
@@ -1212,7 +1212,7 @@ Setiap phase berikut berstatus awal belum dikerjakan, kecuali Phase 19 yang dibl
 
 ## PHASE 13 — ORGANIZATION APPLICATION (D-02)
 
-**Status:** NOT STARTED
+**Status:** COMPLETED
 **Dependency:** Tidak ada.
 
 ### Task 13.1 — Submit Formal or Community Application
@@ -1223,14 +1223,14 @@ Setiap phase berikut berstatus awal belum dikerjakan, kecuali Phase 19 yang dibl
 - Pemohon tetap menjadi User biasa selama belum disetujui.
 
 **Acceptance Criteria:**
-- [ ] Kedua jenis organisasi dapat mengajukan dengan validasi backend.
-- [ ] Upload dokumen bukan prasyarat pengajuan.
-- [ ] Pengajuan tidak memberikan hak CIO sebelum approval.
-- [ ] Test mencakup input valid, invalid, dan otorisasi.
+- [x] Kedua jenis organisasi dapat mengajukan dengan validasi backend.
+- [x] Upload dokumen bukan prasyarat pengajuan.
+- [x] Pengajuan tidak memberikan hak CIO sebelum approval.
+- [x] Test mencakup input valid, invalid, dan otorisasi.
 
 ## PHASE 14 — APPLICATION UNIQUENESS AND HISTORY (D-03)
 
-**Status:** NOT STARTED
+**Status:** COMPLETED
 **Dependency:** Phase 13.
 
 ### Task 14.1 — Enforce Application Lifecycle Constraints
@@ -1238,23 +1238,23 @@ Setiap phase berikut berstatus awal belum dikerjakan, kecuali Phase 19 yang dibl
 - Batasi maksimal satu pengajuan `PENDING` untuk organisasi yang sama.
 - Gunakan kandidat kunci Formal `type + normalized_name + normalized_institution`; untuk Komunitas gunakan `type + normalized_name`, dengan kontak sebagai bukti pendukung saja.
 - Normalisasi memakai Unicode NFKC, case-folding, trim, dan whitespace berulang digabung; tanda baca/kata bermakna tidak dihapus.
-- **OPEN PRODUCT DECISION:** komunitas berbeda dapat memiliki nama sama. Sampai pemilik proyek menyetujui pembeda atau alur resolusi, tahan kandidat kedua dan minta resolusi Admin.
+- **OPEN PRODUCT DECISION:** komunitas berbeda dapat memiliki nama sama. Pengajuan dengan key Community yang masih pending ditolak untuk menjaga satu slot pending; nama yang sudah pernah disetujui tetap dapat diajukan sebagai kandidat duplikat baru untuk resolusi manual Admin. Nama saja tidak menentukan apakah organisasi sama atau berbeda.
 - Target migration menambahkan registry `identity_key`, `UNIQUE(pending_identity_key)`, dan enforced MySQL CHECK (MySQL 8.0.16+) yang mewajibkan row `PENDING` memiliki pending key sama dengan identity key serta row `APPROVED`/`REJECTED` memiliki pending key `NULL`; transaksi mengunci registry key untuk menangani request paralel.
 - Approval/rejection mengubah status dan mengosongkan pending key secara atomik. Pengajuan ditolak tetap tersimpan; pengajuan ulang membuat application row baru.
 - Izinkan User mengajukan organisasi berbeda.
 - Pertahankan histori pengajuan yang ditolak dan dukung pengajuan ulang sesuai status organisasi.
 
 **Acceptance Criteria:**
-- [ ] Pengajuan pending duplikat untuk organisasi yang sama ditolak secara konsisten.
-- [ ] Pengajuan untuk organisasi berbeda oleh User yang sama dapat diproses.
-- [ ] Penolakan tidak menghapus histori; pengajuan ulang tidak menimpa keputusan sebelumnya.
-- [ ] Slot pending dilepas pada keputusan terminal; pengajuan ulang membuat record baru dan mengklaim slot yang sama setelah tersedia.
-- [ ] CHECK dan unique index menolak pending key yang kosong/tidak cocok serta dua aplikasi pending dengan identity key sama.
-- [ ] Test mencakup request bersamaan dan transisi status pengajuan.
+- [x] Pengajuan pending duplikat untuk organisasi yang sama ditolak secara konsisten.
+- [x] Pengajuan untuk organisasi berbeda oleh User yang sama dapat diproses.
+- [x] Penolakan tidak menghapus histori; pengajuan ulang tidak menimpa keputusan sebelumnya.
+- [x] Slot pending dilepas pada keputusan terminal; pengajuan ulang membuat record baru dan mengklaim slot yang sama setelah tersedia.
+- [x] CHECK dan unique index menolak pending key yang kosong/tidak cocok serta dua aplikasi pending dengan identity key sama.
+- [x] Test mencakup request paralel pertama dan transisi status pengajuan.
 
 ## PHASE 15 — ADMIN REVIEW AND CIO APPOINTMENT (D-04)
 
-**Status:** NOT STARTED
+**Status:** COMPLETED
 **Dependency:** Phase 13 dan Phase 14.
 
 ### Task 15.1 — Approve or Reject Organization Application
@@ -1264,34 +1264,46 @@ Setiap phase berikut berstatus awal belum dikerjakan, kecuali Phase 19 yang dibl
 - Hilangkan pembuatan organisasi operasional langsung oleh Admin; organisasi legacy ditangani melalui Phase 19.
 
 **Acceptance Criteria:**
-- [ ] Approval menetapkan tepat satu CIO utama dan mencatat keputusan Admin.
-- [ ] Rejection memerlukan alasan dan mempertahankan histori.
-- [ ] Pengaju tetap User biasa sebelum approval.
-- [ ] Tidak tersedia jalur create manual operasional untuk organisasi baru.
-- [ ] Test mencakup approval, rejection, akses lintas aktor, dan duplikasi.
+- [x] Approval menetapkan tepat satu CIO utama dan mencatat keputusan Admin.
+- [x] Rejection memerlukan alasan dan mempertahankan histori.
+- [x] Pengaju tetap User biasa sebelum approval.
+- [x] Pembuatan organisasi manual oleh Admin ditolak backend dan form create langsung dihapus.
+- [x] Test mencakup approval, rejection, akses lintas aktor, dan duplikasi.
 
 ## PHASE 16 — FORMAL CIO TRANSFER (D-05)
 
-**Status:** NOT STARTED
+**Status:** COMPLETED (2026-12-12)
 **Dependency:** Phase 15.
 
 ### Task 16.1 — Request, Accept, and Verify CIO Transfer
 
-- CIO lama memulai transfer; calon CIO menerima atau menolak.
-- Admin memverifikasi dan memutuskan transfer.
-- Sediakan jalur penggantian khusus untuk CIO tidak aktif dengan alasan dan audit.
-- Pertahankan kewenangan CIO lama hingga transfer disetujui dan lakukan pergantian secara atomik.
+- [x] `organizations.cio_user_id` menjadi sumber otorisasi CIO; role `ORGANIZATION_ADMIN` dan keanggotaan legacy tidak memberi hak CIO otomatis.
+- [x] CIO dapat mengubah profil serta mengelola event, peserta, dan laporan hanya pada organisasi yang ditetapkan.
+- [x] Admin hanya membaca metadata organisasi minimum dan agregat platform; Admin tidak dapat mengakses operasi internal atau laporan event.
+- [x] CIO lama mengajukan transfer ke akun calon melalui email akun; permintaan tetap pending sampai calon menerima.
+- [x] Calon CIO dapat menerima atau menolak; penolakan calon mempertahankan CIO saat ini.
+- [x] Admin hanya dapat menyetujui atau menolak setelah calon menerima; keputusan menyimpan aktor, waktu, alasan, dan histori append-only.
+- [x] Pergantian `cio_user_id` dan status request dilakukan atomik di dalam transaksi dengan row lock.
+- [x] Constraint unique pada `active_organization_id` membatasi satu transfer aktif per organisasi; CHECK menjaga state lifecycle.
+- [x] Admin dapat memulai jalur recovery hanya untuk organisasi yang sudah memiliki CIO terverifikasi. Alasan dan catatan verifikasi diwajibkan; calon tetap harus menerima dan Admin harus menyetujui.
+- [x] Tidak ada backfill CIO, pemetaan role legacy, perubahan role global, atau akses otomatis bagi Admin.
+- [x] Feature tests mencakup IDOR, cross-organization, urutan acceptance/approval, rejection, recovery, audit append-only, batas Admin, dan unique scope key dalam request bersamaan.
+- [x] Frontend menyediakan dashboard/konteks CIO, profil organisasi, inbox transfer untuk calon/CIO, dan antrean review serta recovery Admin.
 
 **Acceptance Criteria:**
-- [ ] Transfer tidak berlaku sebelum calon menerima dan Admin menyetujui.
-- [ ] Hanya ada satu CIO utama aktif setelah keputusan.
-- [ ] Hak CIO lama dicabut bersamaan dengan pemberian hak CIO baru.
-- [ ] Jalur CIO tidak aktif mewajibkan alasan dan audit.
-- [ ] Test mencakup penolakan, approval, race, dan akses sebelum/sesudah transfer.
+- [x] Transfer tidak berlaku sebelum calon menerima dan Admin menyetujui.
+- [x] Hanya ada satu CIO utama efektif per organisasi; hanya satu transfer dapat aktif.
+- [x] Hak CIO lama dicabut bersamaan dengan pemberian hak CIO baru.
+- [x] Jalur CIO tidak aktif mewajibkan alasan dan catatan verifikasi Admin yang tersimpan di audit.
+- [x] Penolakan, approval, konkurensi, dan akses sebelum/sesudah transfer diuji.
+
+**Migration:** `2026_12_12_160000_create_cio_transfer_tables.php` membuat `cio_transfer_requests` dan `cio_transfer_history` secara additive. FK menggunakan `RESTRICT`; histori memiliki trigger append-only. Migration diuji pada database test; database operasional tidak diubah pada Phase 4.
+
+**Catatan terbuka:** D-05 belum menetapkan masa berlaku atau mekanisme penarikan request. Request yang menunggu calon tetap aktif sampai calon menerima/menolak. Recovery hanya dapat digunakan untuk organisasi dengan CIO yang sudah ditetapkan secara sah; organisasi legacy tanpa CIO tetap menunggu review D-08. Notifikasi otomatis kepada calon belum dibuat; calon mengakses inbox transfer setelah menerima informasi dari pemohon/Admin.
 
 ## PHASE 17 — EVENT STAFF INVITATION LIFECYCLE (D-06)
 
-**Status:** NOT STARTED
+**Status:** COMPLETED (2026-12-12)
 **Dependency:** Phase 15.
 
 ### Task 17.1 — Invite and Manage Event Staff
@@ -1306,15 +1318,212 @@ Setiap phase berikut berstatus awal belum dikerjakan, kecuali Phase 19 yang dibl
 - Pencabutan harus mencabut satu assignment tanpa mengganggu penugasan pada event lain.
 
 **Acceptance Criteria:**
-- [ ] Invite hanya dapat dilakukan CIO yang berwenang untuk event organisasinya.
-- [ ] Staff harus menerima undangan sebelum memperoleh akses.
-- [ ] Status dan expiry tujuh hari ditegakkan backend.
-- [ ] Tidak ada state invitation/assignment yang tidak sinkron; kegagalan update salah satu row me-rollback transaksi.
-- [ ] Invitation terminal tidak memberi akses dan tidak ada dua assignment untuk event/User yang sama.
-- [ ] Satu User dapat ditugaskan pada beberapa event.
-- [ ] Revoke satu assignment tidak mengubah assignment lain.
-- [ ] Migration target mempertahankan histori undangan lama dan mencegah assignment aktif duplikat.
-- [ ] Test membuktikan pembatasan event untuk seluruh status assignment.
+- [x] Invite hanya dapat dilakukan CIO yang berwenang untuk event organisasinya.
+- [x] Staff harus menerima undangan sebelum memperoleh akses.
+- [x] Status dan expiry tujuh hari ditegakkan backend.
+- [x] Tidak ada state invitation/assignment yang tidak sinkron; kegagalan update salah satu row me-rollback transaksi.
+- [x] Invitation terminal tidak memberi akses dan tidak ada dua assignment untuk event/User yang sama.
+- [x] Satu User dapat ditugaskan pada beberapa event.
+- [x] Revoke satu assignment tidak mengubah assignment lain.
+- [x] Migration diterapkan pada `campusevent` (MySQL 8.0.30); `event_officers` kosong sebelum migrasi, tanpa backfill legacy; FK menggunakan `RESTRICT`.
+- [x] Test membuktikan pembatasan event untuk seluruh status assignment.
+
+**Verification:** Backend suite 232 tests / 1,332 assertions lulus; frontend 56 tests lulus; production build lulus; Pint untuk file Phase 5 yang disentuh dan `git diff --check` lulus. Pemeriksaan Pint seluruh backend masih menandai sepuluh file yang tidak terkait.
+
+## PHASE 6 — SECURITY HARDENING & REGRESSION
+
+**Status:** COMPLETED WITH DOCUMENTED RESIDUAL RISK (2026-12-12)
+
+### Findings and remediation
+
+| Severity | Finding | Remediation / status |
+|---|---|---|
+| MEDIUM | Perubahan password tidak mencabut token API atau sesi lain. | Profile update kini mewajibkan password saat ini, mencabut seluruh personal access token, menghapus sesi database lain, dan meregenerasi sesi aktif. |
+| MEDIUM | Resource transfer CIO menampilkan catatan recovery kepada CIO lama/calon, termasuk melalui histori. | `recovery_reason` dan `verification_notes` hanya dikirim kepada Admin platform; reason aksi `RECOVERY_INITIATED` disamarkan bagi peserta transfer. |
+| MEDIUM | Update profil dapat mengganti email terverifikasi tanpa OTP. | Perubahan email langsung sekarang ditolak. Workflow pending-email + OTP D-10 tetap harus diimplementasikan; email lama tidak diganti melalui jalur ini. |
+| LOW / MEDIUM | Composer audit menemukan 7 advisory pada Laravel 12.75.0 dan Guzzle 7.17.2. | Memperbarui dependency terkunci ke Laravel 12.77.0 dan Guzzle 7.18.0 beserta dependency patch terkait; `composer audit` kini bersih. |
+| MEDIUM (dev-only) | `npm audit` menemukan advisory pada dependency test `@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`. | `npm audit --omit=dev` bersih. Perbaikan otomatis memerlukan downgrade `@vue/test-utils` ke 2.4.11, di luar rentang manifest `^2.6.0`; tidak diterapkan agar tidak melakukan perubahan kompatibilitas tanpa evaluasi. |
+
+### Residual risks
+
+- Workflow perubahan email D-10 belum tersedia. Implementasi penuh tetap membutuhkan desain state pending, verifikasi OTP pada alamat baru, notifikasi ke email lama, dan evaluasi migration; buat serta verifikasi backup sebelum migration apa pun.
+- Advisory npm moderat tetap ada hanya pada dependency pengujian/dev. npm tidak menyediakan perbaikan dalam rentang versi sekarang; evaluasi upgrade/downgrade `@vue/test-utils` dan kompatibilitasnya sebelum mengubah lockfile.
+- Halaman legacy pengelolaan petugas masih mengarah ke endpoint yang tidak tersedia. Tidak ada bypass otorisasi yang ditemukan; halaman tersebut belum diselaraskan karena role legacy tidak boleh otomatis menjadi Staff.
+- Penghapusan massal sesi diimplementasikan untuk konfigurasi session database. Driver session alternatif belum diuji pada konfigurasi deployment.
+- Pemeriksaan Pint seluruh backend masih melaporkan sepuluh file yang tidak terkait dengan perubahan Phase 6.
+
+**Verifikasi akhir:** Backend **235 tests / 1.362 assertions lulus** pada `campusevent_test`; frontend **56 tests lulus**; production build lulus; Pint pada file Phase 6 lulus; `composer audit` tidak menemukan advisory; `npm audit --omit=dev` tidak menemukan vulnerability; `git diff --check` lulus. Full `npm audit` tetap melaporkan 5 advisory moderat dev-only seperti dicatat di atas.
+
+**Database:** Tidak ada migration atau perubahan data yang dilakukan pada Phase 6; backup tidak dibuat karena tidak ada perubahan skema/data.
+
+## PHASE 7 — FRONTEND CONTEXT & WORKFLOW
+
+**Status:** COMPLETED (2026-12-12)
+
+### Implementasi
+
+- Router legacy Check-in Officer dialihkan: `/register/officer`, `/officer`, `/officer/reports/events/:id`, dan `/admin/check-in-officers` tidak membuka workflow legacy.
+- Komponen `OfficerLayout`, dashboard Officer legacy, halaman pengelolaan petugas legacy, pendaftaran Officer legacy, dan halaman pengajuan Officer legacy dihapus dari frontend.
+- Navigasi kontekstual sekarang memisahkan User, CIO, Staff, dan Admin berdasarkan `cio_organizations`, `staff_events`, dan role platform.
+- Route laporan event Staff memverifikasi event assignment aktif melalui `/staff/events` sebelum membuka URL langsung.
+- Profil mendukung pembaruan nama dan password dengan password saat ini; perubahan email tetap ditolak sampai OTP D-10 tersedia.
+- Workflow Staff, transfer CIO, pengajuan organisasi, dan review Admin tetap menggunakan halaman/backend yang sudah ada.
+
+### Validasi
+
+- Frontend: **54 tests lulus** di 11 file.
+- Backend: **235 tests / 1.362 assertions lulus**.
+- Production build: lulus, 418 modul berhasil ditransformasi.
+- Pint: tidak ada file PHP Phase 7 yang disentuh.
+- `git diff --check`: lulus.
+
+## GLOBAL NAVIGATION CONSISTENCY REFACTOR
+
+**Status:** COMPLETED (2026-12-12)
+
+- Satu `AppLayout` dan satu `AppNavbar` sekarang membungkus seluruh route aplikasi.
+- Layout `DefaultLayout` dan `StudentLayout` dihapus agar tidak ada dua sistem header.
+- Navbar menu disusun dari satu konfigurasi berdasarkan auth role/context.
+- Admin menggunakan Dashboard, Manajemen Organisasi, Lihat Situs, dan Profil Admin; tidak ada duplikasi.
+- Admin yang membuka halaman publik mempertahankan sesi dan akses kembali ke Dashboard.
+- Navbar mobile dan desktop memakai komponen serta identitas visual yang sama.
+- Frontend: 56 tests lulus di 12 file; production build lulus; `git diff --check` lulus.
+
+## STAFF NAVIGATION & ORGANIZATION WORKSPACE
+
+**Status:** COMPLETED (2026-12-12)
+
+- Staff memakai navbar global dengan Beranda, Organisasi, Lihat Situs, dan profil akun.
+- Dashboard Staff dialihkan ke halaman Organisasi Staff.
+- Halaman Organisasi Staff hanya menggunakan `/staff/dashboard`, `/staff/events`, undangan Staff, dan `/check-in/*`.
+- Staff dapat menerima/menolak undangan, melihat penugasan aktif, membuka check-in, dan memindai QR pada event yang ditugaskan.
+- Route `/staff/invitations` tetap tersedia sebagai kompatibilitas dan dialihkan ke workspace Organisasi Staff.
+- Route transfer CIO dialihkan keluar untuk Staff; backend tetap membatasi transfer dan check-in terhadap kepemilikan assignment.
+
+## PHASE 8 — INTEGRATION, ROLLOUT & FINAL VERIFICATION
+
+**Status:** COMPLETED WITH PRODUCTION PREREQUISITES (2026-12-12)
+
+### Integration status
+
+- Migration aktif: tidak ada migration pending pada database `campusevent`.
+- Database aktif terverifikasi sebagai `campusevent` (31 tabel) dan tidak sama dengan database test.
+- Inventory seluruh 22 event konsisten; tidak ada mismatch `reserved_count/sold_count`.
+- Orphan inti untuk event, registrasi, pembayaran, tiket, kehadiran, transfer, dan Staff adalah nol.
+- CHECK, foreign key, unique constraint, dan trigger append-only terverifikasi aktif pada MySQL 8.0.30.
+- Backup `campusevent-pre-phase13-20261212.sql` ditemukan, checksum SHA-256 dicatat, dan restore terisolasi berhasil ke database temporer; 22 tabel dan record penting terverifikasi, lalu database temporer dihapus.
+- SHA-256 backup: `D31C5F6D6BCBAA28400FFEF5D9548E2FAF5DEDB01A00F2254FC9F560CE65B0E3`.
+- Backend lifecycle dan security suite lulus; targeted end-to-end/lifecycle suite lulus 54 tests / 392 assertions.
+- Full backend suite lulus 235 tests / 1.362 assertions.
+- Frontend suite lulus 54 tests / 11 file.
+- Production build lulus.
+- Pint awal melaporkan sepuluh file formatting; seluruh file tersebut diformat lalu final Pint harus dijalankan ulang.
+- `composer audit` bersih.
+- `npm audit --omit=dev` bersih; full `npm audit` tetap melaporkan 5 advisory moderat dev-only pada rantai test dependency.
+- `git diff --check` lulus.
+
+### Production prerequisites
+
+- `APP_ENV=local` dan `APP_DEBUG=true` pada environment saat ini; production wajib `APP_ENV=production`, `APP_DEBUG=false`.
+- CORS/Sanctum harus dibatasi ke origin frontend production dan HTTPS; cookie session production harus secure.
+- Secret SMTP yang ada pada environment lokal perlu diputar; kredensial tidak boleh dipertahankan untuk deployment.
+- Mail, queue worker, scheduler, storage permission, monitoring, logging, backup retention, dan prosedur rollback masih memerlukan konfigurasi environment produksi.
+- `docs/PRIVACY_POLICY.md` tetap DRAF sampai operator, retensi, dasar hukum, dan kontak resmi dikonfirmasi.
+
+### Residual decision
+
+- Implementasi fitur dianggap siap untuk evaluasi, tetapi repository belum dinyatakan siap produksi sebelum prasyarat environment dan konfirmasi privasi/secret diselesaikan.
+
+## PRODUCTION READINESS — FINAL STAGE AUDIT
+
+**Status:** NOT READY FOR PRODUCTION (2026-12-12)
+
+### Verified
+
+- Full database backup and isolated restore validation: PASS.
+- Full backend suite: 240 tests / 1400 assertions lulus.
+- Frontend suite: 61 tests / 13 file lulus.
+- Frontend production build: lulus.
+- Composer audit: 0 advisory.
+- NPM production audit: 0 vulnerability.
+- Pint: pass for changed security and concurrency files.
+- Concurrent registration, payment, expiry, and capacity runners: PASS.
+- Concurrent check-in runner: PASS after fixture was corrected to use
+  accepted Staff invitation assignment.
+- API smoke UAT: demo Admin, Student, and CIO login contexts verified.
+
+### Security
+
+- CIO email removed from organization metadata resource.
+- Admin user-management endpoint prohibits direct email mutation until D-10
+  workflow is implemented.
+- D-10 remains NOT IMPLEMENTED: pending-email state, OTP generation/verification,
+  old-email notification, and session/token revocation are not complete.
+- NPM full audit retains 5 moderate dev/test advisories.
+
+### Blocked requirements
+
+- SMTP/OTP D-10 credential and migration approval.
+- Production APP_ENV/APP_DEBUG/CORS/Sanctum/HTTPS/cookie configuration.
+- Production SMTP, queue, scheduler, storage, logging, and monitoring.
+- Privacy policy operator/legal/retention approval.
+- Staging database/domain/deployment rehearsal.
+- Manual browser/UAT and physical-camera QR verification.
+
+### Go/No-Go
+
+- **NOT READY** for production.
+- **READY FOR STAGING / NOT READY FOR PRODUCTION** only after staging
+  environment and D-10 migration/SMTP decisions are available.
+
+## FINAL DOCUMENTATION SYNCHRONIZATION
+
+**Status:** COMPLETED (2026-12-12)
+
+Dokumentasi utama dan pendukung diselaraskan dengan implementasi aktual Phase 1–8,
+termasuk:
+
+- Navbar global role-aware untuk Admin, CIO, Staff, dan User/Mahasiswa.
+- Mahasiswa biasa memakai Beranda, Jelajahi Event, Dashboard, dan Tiket.
+- Staff memakai Beranda, Organisasi, Lihat Situs, dan profil akun; `/dashboard`
+  dialihkan ke workspace Staff berdasarkan assignment aktif.
+- Workspace Staff menampilkan event assignment ACCEPTED, ringkasan check-in, dan
+  pemindai QR embedded.
+- CIO mempertahankan navbar Dashboard/Organisasi/Transfer CIO/Lihat Situs.
+- Admin mempertahankan menu administratif terpisah dari organisasi dan transfer.
+- Email change D-10 belum diimplementasikan sebagai alur OTP; perubahan email
+  langsung tetap ditolak.
+- Production readiness masih BELUM SIAP; hasil test lama tetap historis.
+
+Dokumen `docs/prompt.md` memiliki bagian instruksi aktif di bagian awal dan arsip
+prompt historis yang diberi label eksplisit.
+
+## PRODUCTION READINESS — STAGE 1
+
+**Status:** BACKUP VALIDATED, PRODUCTION NOT READY (2026-12-12)
+
+### Backup and restore
+
+- Full backup:
+  `D:\laragon\backups\campusevent\campusevent-full-20261212-224307.sql`
+- SHA-256:
+  `4C18C37EEF5506B99ECC3C064FD549B37DC6BD2851FA80CF770D4FBFAE5B76F0`
+- Restore test: 31 tables, 44 foreign keys, 26 CHECK constraints, 10 triggers,
+  23 migration records, and zero table-content mismatches.
+- Database active remains `campusevent` and no restore-test database remains.
+
+### Security and deployment status
+
+- Composer audit: 0 advisory.
+- NPM production audit: 0 vulnerabilities.
+- NPM full audit: 5 moderate advisories in dev/test dependency chain.
+- Security fix: organization resource no longer serializes CIO email and direct
+  email changes through user-management are prohibited.
+- D-10: NOT IMPLEMENTED; migration, pending-email state, OTP delivery/verification,
+  session revocation, and email notification still require implementation and
+  owner-approved migration/deployment workflow.
+- Staging: NOT EXECUTED; no verified staging database/domain/deployment rehearsal.
+- Production: NOT READY.
 
 ## PHASE 18 — AUTHORIZED REGISTRATION CANCELLATION (D-07)
 
@@ -1808,7 +2017,9 @@ CampusEvent dapat direkomendasikan sebagai proyek selesai apabila seluruh kriter
 - Seluruh kebutuhan fungsional dalam REQUIREMENTS.md terpenuhi.
 - Empat aktor utama dapat menggunakan sistem sesuai kewenangannya.
 - Pengelolaan organisasi berjalan.
-- Pengajuan organisasi, lifecycle CIO/Staff, dan seluruh keputusan D-01–D-10 telah diimplementasikan serta diverifikasi; status roadmap Phase 12–21 bukan NOT STARTED atau BLOCKED.
+- Pengajuan organisasi dan lifecycle CIO/Staff Phase 1–8 telah dilaporkan selesai.
+- D-10 (perubahan email ber-OTP) belum diimplementasikan; jangan menandai seluruh D-01–D-10 sebagai selesai sampai workflow tersebut diverifikasi.
+- Status roadmap Phase 12–21 tidak boleh diperlakukan sebagai bukti implementasi D-10.
 - Pengelolaan event berjalan.
 - Registrasi dan reservasi tiket berjalan.
 - Pembayaran simulasi berjalan.

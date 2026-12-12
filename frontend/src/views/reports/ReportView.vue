@@ -25,11 +25,8 @@ const page = ref(1)
 const report = ref(null)
 const loading = ref(false)
 const error = ref(null)
-const isOfficerReport = computed(() => route.name === 'officer-event-report')
 const canSearchParticipantEmail = computed(
-  () =>
-    !isOfficerReport.value &&
-    auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']),
+  () => auth.isCio,
 )
 
 const hasFilters = computed(
@@ -137,10 +134,10 @@ onMounted(load)
         </p>
       </div>
       <RouterLink
-        :to="isOfficerReport ? { name: 'officer-dashboard' } : { name: 'manage-events' }"
+        :to="{ name: 'manage-events' }"
         class="report-back"
       >
-        {{ isOfficerReport ? 'Kembali ke portal petugas' : 'Kembali ke event' }}
+        Kembali ke event
       </RouterLink>
     </header>
 

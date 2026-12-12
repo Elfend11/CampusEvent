@@ -10,12 +10,13 @@ use App\Models\Event;
 use App\Models\User;
 use App\Services\RegistrationService;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Foundation\Application;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 require __DIR__.'/support/concurrency.php';
 require __DIR__.'/../../vendor/autoload.php';
 
-/** @var \Illuminate\Foundation\Application $app */
+/** @var Application $app */
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 

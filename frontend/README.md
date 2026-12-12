@@ -53,8 +53,11 @@ to Laravel. See [`../docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md).
 
 - `src/views/` — pages grouped by domain (auth, events, registrations, payments,
   tickets, check-in, organizations, reports)
+- `src/components/navigation/` — one role-aware global navbar for Student, Staff,
+  CIO, and Admin contexts
 - `src/components/` — reusable UI and domain components
-- `src/layouts/` — public/student and management layouts
+- `src/layouts/` — single global application layout
+- `src/components/navigation/` — global role-aware navbar and mobile account menu
 - `src/router/` — routes and role guards
 - `src/stores/` — Pinia auth and app state
 - `src/services/` — Axios API client
@@ -72,11 +75,11 @@ npm run test:watch
 npm run build
 ```
 
-The 36 tests cover formatting/category utilities, the auth store, router guards,
-the countdown component, and the event detail, payment, ticket, and check-in
-views. API behaviour, authorization, reservation, payment, ticket, and check-in
-flows are also covered by the backend PHPUnit suite. Full browser end-to-end
-automation is not configured.
+Frontend tests cover formatting/category utilities, the auth store, router guards,
+the global role-aware navbar, event detail, payment, ticket, check-in, organization,
+and Staff workspace flows. API behaviour, authorization, reservation, payment,
+ticket, and check-in flows are also covered by the backend PHPUnit suite. Full browser
+end-to-end automation is not configured.
 
 ## Environment notes
 

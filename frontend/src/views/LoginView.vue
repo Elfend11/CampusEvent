@@ -25,12 +25,7 @@ const unverifiedEmail = ref(null)
 const submitting = ref(false)
 
 function defaultRoute(user) {
-  const roles = user?.roles ?? []
-  const officerOnly =
-    roles.includes('CHECK_IN_OFFICER') &&
-    !roles.some((role) => ['SUPER_ADMIN', 'ORGANIZATION_ADMIN'].includes(role))
-
-  return officerOnly ? '/officer' : '/dashboard'
+  return '/dashboard'
 }
 
 async function submit() {
@@ -129,7 +124,6 @@ async function submit() {
         Belum punya akun?
         <RouterLink :to="{ name: 'register-student' }">Daftar sebagai Mahasiswa</RouterLink>
         <span aria-hidden="true"> · </span>
-        <RouterLink :to="{ name: 'register-officer' }">Daftar sebagai Check-in Officer</RouterLink>
       </p>
     </div>
   </section>

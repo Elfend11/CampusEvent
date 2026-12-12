@@ -10,8 +10,10 @@ use App\Enums\UserRole;
 use App\Http\Resources\EventResource;
 use App\Http\Resources\RegistrationResource;
 use App\Models\Attendance;
+use App\Models\CioTransferRequest;
 use App\Models\Event;
 use App\Models\Organization;
+use App\Models\OrganizationApplication;
 use App\Models\Payment;
 use App\Models\Registration;
 use App\Models\Ticket;
@@ -33,11 +35,12 @@ class ReportService
             'platform' => $user->hasRole(UserRole::SUPER_ADMIN)
                 ? $this->platformSummary()
                 : null,
-            'organizations' => $user->hasRole(UserRole::ORGANIZATION_ADMIN)
+            'organizations' => ! $user->hasRole(UserRole::SUPER_ADMIN)
+                && $user->cioOrganizations()->exists()
                 ? $this->organizationSummary($user)
                 : null,
-            'officer' => $user->hasRole(UserRole::CHECK_IN_OFFICER)
-                ? $this->officerSummary($user)
+            'staff' => $user->staffEvents()->exists()
+                ? $this->staffSummary($user)
                 : null,
             'student' => $this->studentSummary($user),
         ];
@@ -50,8 +53,7 @@ class ReportService
         Event $event,
         array $filters = [],
         bool $includeParticipantEmail = false,
-    ): array
-    {
+    ): array {
         $event->load('organization');
 
         $query = Registration::query()
@@ -109,8 +111,7 @@ class ReportService
         Event $event,
         array $filters = [],
         bool $includeParticipantEmail = false,
-    ): array
-    {
+    ): array {
         $event->load('organization');
 
         $query = Attendance::query()
@@ -119,8 +120,8 @@ class ReportService
                 fn ($query) => $query->where('event_id', $event->id),
             )
             ->with($includeParticipantEmail
-                ? ['officer', 'ticket.registration.user']
-                : ['officer', 'ticket.registration.user:id,name'])
+                ? ['officer', 'ticket.registration.user', 'ticket.registration.payment']
+                : ['officer', 'ticket.registration.user:id,name', 'ticket.registration.payment'])
             ->latest('checked_in_at');
 
         if (! empty($filters['search'])) {
@@ -158,6 +159,8 @@ class ReportService
                     return [
                         'id' => $attendance->id,
                         'checked_in_at' => $attendance->checked_in_at?->toIso8601String(),
+                        'registration_status' => $attendance->ticket->registration->status->value,
+                        'payment_status' => $attendance->ticket->registration->payment?->status->value,
                         'officer' => $attendance->officer ? [
                             'id' => $attendance->officer->id,
                             'name' => $attendance->officer->name,
@@ -191,6 +194,14 @@ class ReportService
             'used_tickets_count' => Ticket::where('status', TicketStatus::USED->value)->count(),
             'check_ins_count' => Attendance::count(),
             'paid_payments_total' => (float) Payment::where('status', PaymentStatus::PAID->value)->sum('amount'),
+            'pending_organization_applications_count' => OrganizationApplication::where(
+                'status',
+                OrganizationApplication::STATUS_PENDING,
+            )->count(),
+            'pending_cio_transfers_count' => CioTransferRequest::where(
+                'status',
+                CioTransferRequest::STATUS_PENDING_ADMIN,
+            )->count(),
         ];
     }
 
@@ -199,7 +210,7 @@ class ReportService
      */
     private function organizationSummary(User $user): array
     {
-        $organizations = $user->organizations()->withCount('events')->get();
+        $organizations = $user->cioOrganizations()->withCount('events')->get();
 
         $organizationIds = $organizations->pluck('id');
         $eventIds = Event::whereIn('organization_id', $organizationIds)->pluck('id');
@@ -234,13 +245,22 @@ class ReportService
     /**
      * @return array<string, mixed>
      */
-    private function officerSummary(User $user): array
+    private function staffSummary(User $user): array
     {
+        $events = $user->staffEvents();
+        $eventIds = (clone $events)->pluck('events.id');
+
         return [
-            'assigned_events_count' => $user->officerEvents()->count(),
-            'check_ins_count' => Attendance::where('officer_id', $user->id)->count(),
+            'assigned_events_count' => $eventIds->count(),
+            'check_ins_count' => Attendance::query()
+                ->where('officer_id', $user->id)
+                ->whereHas(
+                    'ticket.registration',
+                    fn ($query) => $query->whereIn('event_id', $eventIds),
+                )
+                ->count(),
             'assigned_events' => EventResource::collection(
-                $user->officerEvents()
+                $events
                     ->with('organization')
                     ->orderBy('event_start')
                     ->limit(10)

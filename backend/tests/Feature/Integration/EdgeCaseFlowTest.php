@@ -8,9 +8,7 @@ use App\Enums\RegistrationStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
 use App\Models\Event;
-use App\Models\CheckInOfficerApplication;
 use App\Models\Organization;
-use App\Models\OrganizationCheckInOfficer;
 use App\Models\OrganizationMember;
 use App\Models\Registration;
 use App\Models\Ticket;
@@ -19,6 +17,7 @@ use App\Models\UserRoleAssignment;
 use App\Services\EventService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Tests\Feature\Staff\CreatesStaffAssignments;
 use Tests\TestCase;
 
 /**
@@ -27,6 +26,7 @@ use Tests\TestCase;
  */
 class EdgeCaseFlowTest extends TestCase
 {
+    use CreatesStaffAssignments;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -186,23 +186,8 @@ class EdgeCaseFlowTest extends TestCase
             ->postJson("/api/v1/registrations/{$response->json('data.id')}/cancel")
             ->assertOk();
 
-        $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
-        $adminUser = User::factory()->create();
-        $application = CheckInOfficerApplication::create([
-            'organization_id' => $event->organization_id,
-            'user_id' => $officer->id,
-            'status' => 'APPROVED',
-            'reviewed_by' => $adminUser->id,
-            'reviewed_at' => now(),
-        ]);
-        OrganizationCheckInOfficer::create([
-            'organization_id' => $event->organization_id,
-            'user_id' => $officer->id,
-            'application_id' => $application->id,
-            'approved_by' => $adminUser->id,
-            'approved_at' => now(),
-        ]);
-        $event->officers()->attach($officer->id);
+        $officer = User::factory()->create();
+        $this->createAcceptedStaffAssignment($officer, $event);
 
         $this->actingAs($officer)
             ->postJson('/api/v1/check-in/validate', [
@@ -220,7 +205,7 @@ class EdgeCaseFlowTest extends TestCase
         $student = $this->userWithRole(UserRole::STUDENT);
         $event = $this->event();
 
-        app(EventService::class)->updateStatus($event, EventStatus::CANCELLED);
+        app(EventService::class)->updateStatus($event, EventStatus::CANCELLED, User::factory()->create());
 
         $this->assertSame(EventStatus::CANCELLED, $event->fresh()->status);
 
@@ -237,10 +222,11 @@ class EdgeCaseFlowTest extends TestCase
     {
         $event = $this->event(['status' => EventStatus::PUBLISHED]);
 
-        app(EventService::class)->updateStatus($event, EventStatus::CLOSED);
+        $actor = User::factory()->create();
+        app(EventService::class)->updateStatus($event, EventStatus::CLOSED, $actor);
 
         $this->expectException(ValidationException::class);
 
-        app(EventService::class)->updateStatus($event->fresh(), EventStatus::PUBLISHED);
+        app(EventService::class)->updateStatus($event->fresh(), EventStatus::PUBLISHED, $actor);
     }
 }

@@ -83,9 +83,9 @@ php artisan migrate
 php artisan db:seed
 ```
 
-The seeder creates or updates exactly one `SUPER_ADMIN` account from these local
-environment values. It does not create demo students, organization admins, or
-check-in officers.
+The database seeder creates or updates the environment-based `SUPER_ADMIN`
+account and runs `DemoAccountsSeeder` for the explicitly named development
+accounts. Demo accounts are not a production provisioning mechanism.
 
 ```dotenv
 SEED_SUPER_ADMIN_NAME="Super Admin CampusEvent"

@@ -7,6 +7,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\TicketStatus;
 use App\Models\Event;
+use App\Models\Organization;
 use App\Models\Registration;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,11 @@ class RegistrationService
             /** @var Event $lockedEvent */
             $lockedEvent = Event::query()
                 ->whereKey($event->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $organization = Organization::query()
+                ->whereKey($lockedEvent->organization_id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -71,6 +77,10 @@ class RegistrationService
 
             if ($lockedEvent->availableQuota() <= 0) {
                 abort(409, 'Kuota tiket sudah habis.');
+            }
+
+            if ($organization->status !== Organization::STATUS_ACTIVE) {
+                abort(422, 'Organisasi tidak menerima pendaftaran baru.');
             }
 
             $created = $registration === null;

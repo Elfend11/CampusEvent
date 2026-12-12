@@ -556,4 +556,532 @@ Jangan memulai Tahap 2.
 
 Setelah seluruh pekerjaan dan laporan selesai, berhenti dan tunggu persetujuan pengguna.
 
-45. 
+45. PROMPT 07 — DECISION CLOSURE & FINAL SCOPE BASELINE CAMPUS EVENT
+
+Bertindaklah sebagai Senior Software Architect, Product Analyst, dan Application Security Architect untuk proyek CampusEvent.
+
+1. Konteks
+
+Repository:
+D:\laragon\www\campusevent
+
+Branch kerja yang diharapkan:
+checkpoint/pre-stage2-2026-12-12
+
+Tahap sebelumnya sudah selesai:
+
+Stage 1: Repository Safety & Checkpoint.
+
+Stage 2: Repository Structure Audit.
+
+Stage 3: Database Schema & Migration Audit.
+
+Stage 4: Backend API, Business Logic & Authorization Audit.
+
+Stage 5: Frontend, Role Navigation & API Integration Audit.
+
+Stage 6: Target-State Architecture & Implementation Roadmap.
+
+Gunakan hasil audit tersebut dan keputusan produk yang sudah disepakati sebagai sumber utama. Jangan mengulang audit Stage 1–6.
+
+2. Tujuan
+
+Susun keputusan final untuk seluruh 10 Open Decisions pada laporan Stage 6.
+
+Hasil tahap ini harus menjadi Final Scope Baseline yang akan digunakan sebagai acuan implementasi backend, database, frontend, testing, dan dokumentasi.
+
+Jangan langsung mengimplementasikan keputusan. Tugasmu adalah menganalisis, merekomendasikan, memeriksa konsistensi, dan menyusun baseline.
+
+3. Aturan Produk yang Tidak Boleh Diubah Sepihak
+
+Pertahankan keputusan berikut:
+
+Identitas dan aktor
+
+Pengguna publik mendaftar menggunakan email.
+
+Signup publik hanya menghasilkan akun User biasa.
+
+Admin tidak dapat dibuat melalui signup publik.
+
+CIO adalah pengelola utama organisasi.
+
+Staff merupakan petugas yang ditugaskan pada event tertentu.
+
+Satu akun dapat menjadi User, CIO, dan Staff dalam konteks berbeda.
+
+Jangan menggunakan satu kolom role eksklusif sebagai satu-satunya sumber otorisasi.
+
+Organisasi
+
+Organisasi terdiri atas organisasi formal dan komunitas umum.
+
+Keduanya memiliki hak pengelolaan setara setelah disetujui.
+
+Pengajuan hanya dapat dilakukan oleh perwakilan yang berwenang.
+
+Pengaju tetap menjadi User biasa selama pengajuan belum disetujui.
+
+Admin menyetujui atau menolak pengajuan.
+
+CIO diberikan kepada pengaju setelah organisasi disetujui.
+
+Satu organisasi memiliki satu CIO utama.
+
+Transfer CIO harus melalui proses formal dan verifikasi Admin.
+
+Admin
+
+Admin mengelola platform, statistik agregat, pengajuan organisasi, dan keputusan administratif yang memang menjadi kewenangannya.
+
+Admin tidak otomatis memperoleh akses ke daftar peserta, data check-in, dan operasi internal organisasi.
+
+Staff
+
+CIO mengundang Staff untuk event dalam organisasinya.
+
+Undangan harus diterima secara eksplisit.
+
+Status assignment mencakup pending, accepted, rejected, dan revoked.
+
+Hanya assignment accepted yang memberikan akses.
+
+Hanya CIO organisasi terkait yang dapat mencabut assignment.
+
+Pencabutan satu assignment tidak memengaruhi assignment lain.
+
+Staff hanya dapat melihat dan mencari peserta event tugasnya, memvalidasi tiket, serta melakukan check-in.
+
+Staff tidak dapat mengubah event, data peserta, atau mengelola Staff.
+
+Registrasi dan pembayaran
+
+Pertahankan:
+
+Pembayaran tetap simulasi.
+
+Transaksi dan SELECT FOR UPDATE.
+
+Proteksi overselling dan inventory counter.
+
+Reservasi berbayar dengan expiry 10 menit.
+
+Idempotency pembayaran dan penerbitan tiket.
+
+Aturan registrasi event gratis dan berbayar.
+
+Mekanisme concurrency yang telah diuji.
+
+Jangan mengubah aturan ini dalam baseline.
+
+4. Analisis 10 Open Decisions
+
+Bahas setiap keputusan berikut secara terpisah.
+
+Untuk masing-masing keputusan, tampilkan:
+
+Kondisi saat ini.
+
+Pilihan yang memungkinkan.
+
+Rekomendasi final.
+
+Alasan bisnis dan teknis.
+
+Dampak pada database.
+
+Dampak pada backend API dan authorization.
+
+Dampak pada frontend.
+
+Dampak terhadap data lama dan kompatibilitas.
+
+Acceptance criteria yang dapat diuji.
+
+Status: RECOMMENDED, NEEDS OWNER APPROVAL, atau BLOCKED.
+
+D-01 — Status organisasi
+
+Tentukan makna status ACTIVE, INACTIVE, dan SUSPENDED.
+
+Tentukan:
+
+Perbedaan INACTIVE dan SUSPENDED.
+
+Siapa yang dapat mengubah status.
+
+Dampaknya terhadap event terbit.
+
+Dampaknya terhadap registrasi baru.
+
+Nasib registrasi, pembayaran, tiket, dan check-in yang sudah ada.
+
+Prosedur aktivasi kembali.
+
+Jangan menganggap status lama INACTIVE memiliki arti tertentu tanpa bukti.
+
+D-02 — Bukti pengajuan organisasi
+
+Tentukan:
+
+Jenis bukti untuk organisasi formal.
+
+Jenis bukti untuk komunitas umum.
+
+Apakah dokumen wajib atau dapat digantikan bukti aktivitas.
+
+Batas ukuran dan format file yang direkomendasikan.
+
+Penyimpanan privat.
+
+Siapa yang boleh melihat dokumen.
+
+Retensi dan penghapusan dokumen.
+
+Jangan mengharuskan komunitas umum memiliki badan hukum atau SK formal.
+
+D-03 — Pengajuan ganda dan pengajuan ulang
+
+Tentukan:
+
+Apakah satu User boleh memiliki beberapa pengajuan pending.
+
+Bagaimana mendeteksi pengajuan organisasi yang sama.
+
+Aturan pengajuan ulang setelah ditolak.
+
+Apakah pengajuan lama disimpan.
+
+Apakah pengajuan yang disetujui dapat diajukan kembali.
+
+D-04 — Pembuatan organisasi oleh Admin
+
+Tentukan apakah Admin boleh membuat organisasi secara manual untuk kebutuhan bootstrap atau seluruh organisasi harus melalui pengajuan User.
+
+Jika manual creation diperbolehkan, jelaskan:
+
+Batas penggunaannya.
+
+Kewajiban pencatatan alasan.
+
+Penetapan CIO.
+
+Audit trail.
+
+Cara mencegah jalur ini menjadi bypass approval.
+
+D-05 — Transfer CIO
+
+Tentukan:
+
+Siapa yang dapat memulai transfer.
+
+Apakah CIO lama harus menyetujui.
+
+Apakah calon CIO wajib menerima.
+
+Peran Admin dalam verifikasi.
+
+Kapan hak CIO lama dicabut.
+
+Bagaimana jika CIO lama tidak aktif atau tidak dapat dihubungi.
+
+Bagaimana histori transfer dicatat.
+
+D-06 — Undangan Staff
+
+Tentukan:
+
+Apakah undangan hanya untuk akun yang sudah terdaftar.
+
+Apakah undangan melalui email dapat diberikan kepada calon pengguna yang belum memiliki akun.
+
+Masa berlaku undangan.
+
+Aturan undangan ulang setelah rejected, expired, atau revoked.
+
+Apakah histori assignment harus dipertahankan.
+
+Bagaimana jika event dibatalkan atau organisasi disuspensi.
+
+Pastikan satu User tetap dapat menjadi Staff di banyak event.
+
+D-07 — Pembatalan administratif
+
+Tinjau perbedaan aturan lama pada RULES.md dengan target kewenangan baru.
+
+Tentukan:
+
+Apakah Admin dapat membatalkan registrasi sebagai pengecualian.
+
+Apakah CIO dapat membatalkan registrasi event organisasinya.
+
+Apakah User dapat membatalkan registrasi sendiri.
+
+Dampak pembatalan pada reserved_count dan sold_count.
+
+Dampak terhadap payment dan ticket.
+
+Pencatatan alasan dan audit trail.
+
+Jangan membuat perubahan yang menyebabkan kuota dilepas dua kali atau merusak histori pembayaran.
+
+D-08 — Pemetaan data legacy
+
+Analisis pemetaan:
+
+SUPER_ADMIN
+
+STUDENT
+
+ORGANIZATION_ADMIN
+
+CHECK_IN_OFFICER
+
+organization_members
+
+check_in_officer_applications
+
+organization_check_in_officers
+
+event_officers
+
+Jangan memetakan semua ORGANIZATION_ADMIN menjadi CIO secara otomatis.
+Jangan memetakan semua CHECK_IN_OFFICER menjadi Staff secara otomatis.
+
+Tentukan:
+
+Data yang perlu diverifikasi.
+
+Pemetaan yang aman.
+
+Data ambigu yang memerlukan review manual.
+
+Strategi kompatibilitas.
+
+Strategi migrasi additive.
+
+Kriteria sebelum tabel legacy boleh dihentikan penggunaannya.
+
+Ingat bahwa database aktual sebelumnya belum berhasil diverifikasi karena MySQL tidak berjalan. Jangan mengklaim mengetahui data aktual.
+
+D-09 — Akses metadata organisasi oleh Admin
+
+Tentukan informasi organisasi yang boleh dilihat Admin di luar data pengajuan dan status organisasi.
+
+Pisahkan:
+
+Metadata platform yang diperlukan.
+
+Informasi internal organisasi.
+
+Data peserta dan transaksi.
+
+Informasi yang dibutuhkan khusus untuk audit keamanan.
+
+Jangan memberikan akses internal secara berlebihan.
+
+D-10 — Perubahan email
+
+Tentukan:
+
+Apakah email baru harus diverifikasi ulang.
+
+Kapan email lama diganti.
+
+Bagaimana OTP dikirim dan divalidasi.
+
+Bagaimana sesi aktif ditangani.
+
+Bagaimana mencegah pengambilalihan akun.
+
+Dampaknya terhadap undangan Staff dan notifikasi.
+
+5. Pemeriksaan Konsistensi Lintas Keputusan
+
+Setelah menganalisis seluruh keputusan, lakukan pemeriksaan konflik.
+
+Pastikan:
+
+Tidak ada dua sumber kebenaran untuk CIO.
+
+Tidak ada role global Staff yang memberi akses lintas event.
+
+Tidak ada jalur pembuatan organisasi yang melewati approval tanpa kontrol.
+
+Tidak ada akses Admin yang bertentangan dengan batas privasi.
+
+Status organisasi konsisten pada listing, detail, registrasi, pembayaran, dan check-in.
+
+Suspensi tidak menghapus histori transaksi.
+
+Transfer CIO tidak meninggalkan hak akses lama.
+
+Undangan Staff tidak memberikan akses sebelum accepted.
+
+Pembatalan registrasi tidak merusak inventori.
+
+Migrasi legacy tidak memberikan privilege secara keliru.
+
+6. Final Scope Baseline
+
+Susun hasil keputusan menjadi baseline yang memuat:
+
+Tujuan dan batas sistem.
+
+Definisi aktor dan kewenangannya.
+
+Identity dan authorization model.
+
+Organization lifecycle.
+
+CIO lifecycle.
+
+Staff lifecycle.
+
+Organization status lifecycle.
+
+Registration, cancellation, payment, ticket, dan check-in rules.
+
+Privacy dan data access boundaries.
+
+Legacy compatibility dan migration principles.
+
+Daftar fitur yang termasuk scope.
+
+Daftar fitur yang tidak termasuk scope.
+
+Acceptance criteria final.
+
+Daftar keputusan yang masih memerlukan persetujuan pemilik produk.
+
+Beri setiap keputusan ID yang konsisten agar dapat dirujuk pada tahap implementasi.
+
+7. Prioritas dan Keterbatasan
+
+Jangan mengarang kondisi database aktual.
+
+Jangan menganggap rekomendasi sebagai keputusan yang sudah disetujui pemilik produk.
+
+Jika ada keputusan yang tidak dapat diselesaikan berdasarkan informasi tersedia, tandai NEEDS OWNER APPROVAL.
+
+Jangan menghapus atau mengganti aturan lama tanpa menjelaskan konflik dan dampaknya.
+
+Jangan membuat migration atau kode contoh yang seolah-olah sudah menjadi implementasi.
+
+Jangan mengubah dokumen sumber.
+
+8. Output yang Wajib Diberikan
+
+Susun laporan dengan urutan:
+
+A. Executive Summary
+B. Decision Register D-01 sampai D-10
+C. Final Actor & Permission Matrix
+D. Final Organization Lifecycle
+E. Final CIO Lifecycle
+F. Final Staff Lifecycle
+G. Final Organization Status Rules
+H. Final Registration & Cancellation Rules
+I. Privacy & Data Access Baseline
+J. Legacy Mapping & Migration Principles
+K. Final Feature Scope
+L. Final Acceptance Criteria
+M. Cross-Decision Consistency Check
+N. Remaining Owner Approvals
+O. Recommended Next Implementation Stage
+
+Gunakan tabel jika membantu, tetapi sertakan penjelasan untuk keputusan yang memiliki konsekuensi teknis penting.
+
+9. Batasan Eksekusi
+
+Tahap ini READ-ONLY.
+
+DILARANG:
+
+Mengubah source code.
+
+Mengubah file dokumentasi.
+
+Membuat atau menjalankan migration.
+
+Mengubah database atau data.
+
+Mengubah konfigurasi.
+
+Menjalankan test/build.
+
+Melakukan commit, checkout, merge, atau push.
+
+Menghapus atau membuat file di repository.
+
+Verifikasi branch dan working tree sebelum dan sesudah analisis. Jika branch bukan checkpoint/pre-stage2-2026-12-12 atau working tree tidak bersih, berhenti dan laporkan.
+
+10. Penutup
+
+Berikan laporan lengkap berdasarkan bukti repository dan keputusan produk yang tersedia.
+
+Jangan melanjutkan ke implementasi.
+
+Berhenti setelah Final Scope Baseline selesai dan tunggu evaluasi serta persetujuan pengguna.
+
+46.
+# ACTIVE INSTRUCTIONS — CAMPUSEVENT DOCUMENTATION/IMPLEMENTATION SOURCE OF TRUTH
+
+Dokumen ini dipakai untuk pekerjaan aktif selanjutnya. Prompt bernomor yang mengikuti
+bagian ini adalah arsip historis tugas yang pernah diberikan dan **bukan instruksi aktif**
+kecuali dinyatakan ulang pada bagian ini.
+
+## A. Implementasi aktual
+
+- Stack aktif: Laravel 12, PHP 8.2+, Sanctum cookie-based SPA, Vue 3, Vite, Pinia,
+  Axios, dan MySQL 8.0 InnoDB.
+- Empat konteks aktor: Admin, User, CIO, dan Staff. Mereka tidak saling eksklusif.
+- User biasa menjaga role platform `STUDENT`.
+- CIO ditentukan oleh `organizations.cio_user_id`, bukan role global legacy.
+- Staff ditentukan oleh `event_officers.status = ACCEPTED` dan invitation terbaru
+  `ACCEPTED`, bukan role global `CHECK_IN_OFFICER`.
+- Admin platform menggunakan `SUPER_ADMIN` dan tidak mendapat akses internal organisasi
+  secara normal.
+- Fase 1–8 telah dilaporkan selesai. Status production readiness adalah belum siap
+  produksi sampai prasyarat deployment, backup 31 tabel, secret, SMTP, HTTPS,
+  scheduler, queue, monitoring, dan kebijakan privasi dipenuhi.
+
+## B. Keputusan aktif D-01 sampai D-10
+
+Pertahankan D-01 sampai D-10 yang tercatat pada `REQUIREMENTS.md`, `ARCHITECTURE.md`,
+`RULES.md`, dan `TASKS.md`. Perubahan email D-10 belum diimplementasikan sebagai
+alur OTP; perubahan email langsung tetap ditolak sampai implementasi lengkap dibuat.
+Pemetaan role legacy tidak boleh dilakukan otomatis.
+
+## C. Aturan repository aktif
+
+1. Gunakan implementasi dan data aktual sebagai sumber perilaku; jangan mengarang
+   hasil yang belum diuji.
+2. Untuk audit dokumentasi, hanya ubah file dokumentasi yang diizinkan.
+3. Untuk pekerjaan implementasi, jangan mengubah database atau menjalankan
+   `migrate:fresh`/`db:wipe` tanpa persetujuan yang sesuai.
+4. Jangan commit, push, merge, pull, checkout, reset, atau mengubah
+   `docs/prompt.md` melalui instruksi lama yang bertentangan dengan task aktif.
+5. Jangan menambah fitur baru di luar scope yang disetujui.
+6. Backend adalah otoritas authorization, inventory, pembayaran, tiket, dan
+   check-in. Frontend tidak boleh menjadi satu-satunya pembatas.
+7. Perintah pengujian baru hanya boleh dilaporkan sebagai hasil jika benar-benar
+   dijalankan dalam sesi aktif.
+8. Angka test lama adalah bukti historis dan harus diberi tanggal/snapshot.
+
+## D. Instruksi aktif untuk pekerjaan berikutnya
+
+- Audit/ubah dokumentasi sesuai source of truth.
+- Sinkronkan REQUIREMENTS, ARCHITECTURE, RULES, TASKS, README, dan dokumen pendukung.
+- Tandai instruksi lama sebagai `LEGACY / HISTORICAL`.
+- Jangan menyatakan production-ready.
+- Catat setiap konflik yang memerlukan keputusan pemilik produk sebagai residual
+  issue, bukan keputusan sepihak.
+
+---
+
+# LEGACY / HISTORICAL PROMPTS
+
+Bagian berikut adalah riwayat instruksi pembelajaran dan implementasi. Baca sebagai
+konteks historis, bukan perintah untuk mengulang pekerjaan yang sudah diselesaikan.

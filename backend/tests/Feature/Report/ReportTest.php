@@ -2,17 +2,14 @@
 
 namespace Tests\Feature\Report;
 
-use App\Enums\CheckInOfficerApplicationStatus;
 use App\Enums\EventStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
 use App\Models\Attendance;
-use App\Models\CheckInOfficerApplication;
 use App\Models\Event;
 use App\Models\Organization;
-use App\Models\OrganizationCheckInOfficer;
 use App\Models\OrganizationMember;
 use App\Models\Payment;
 use App\Models\Registration;
@@ -21,10 +18,12 @@ use App\Models\User;
 use App\Models\UserRoleAssignment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Tests\Feature\Staff\CreatesStaffAssignments;
 use Tests\TestCase;
 
 class ReportTest extends TestCase
 {
+    use CreatesStaffAssignments;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -51,6 +50,8 @@ class ReportTest extends TestCase
             'user_id' => $user->id,
             'role' => OrganizationMember::ROLE_ADMIN,
         ]);
+        $organization->cio_user_id = $user->id;
+        $organization->save();
 
         return $user;
     }
@@ -88,7 +89,7 @@ class ReportTest extends TestCase
             ->assertJsonPath('data.platform.events_count', 1)
             ->assertJsonPath('data.platform.registrations_count', 1)
             ->assertJsonPath('data.organizations', null)
-            ->assertJsonPath('data.officer', null)
+            ->assertJsonPath('data.staff', null)
             ->assertJsonPath('data.student.registrations_count', 0);
     }
 
@@ -145,7 +146,7 @@ class ReportTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.platform', null)
             ->assertJsonPath('data.organizations', null)
-            ->assertJsonPath('data.officer', null)
+            ->assertJsonPath('data.staff', null)
             ->assertJsonPath('data.student.registrations_count', 1)
             ->assertJsonPath('data.student.confirmed_registrations_count', 1)
             ->assertJsonPath('data.student.tickets_count', 1)
@@ -160,23 +161,11 @@ class ReportTest extends TestCase
     public function test_officer_dashboard_lists_assigned_events_and_check_ins(): void
     {
         $organization = Organization::factory()->create();
-        $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+        $officer = User::factory()->create();
         $event = $this->publishedEvent($organization);
         $otherEvent = $this->publishedEvent($organization);
 
-        $event->officers()->attach($officer->id);
-        $application = CheckInOfficerApplication::create([
-            'organization_id' => $organization->id,
-            'user_id' => $officer->id,
-            'status' => CheckInOfficerApplicationStatus::APPROVED,
-        ]);
-        OrganizationCheckInOfficer::create([
-            'organization_id' => $organization->id,
-            'user_id' => $officer->id,
-            'application_id' => $application->id,
-            'approved_by' => $officer->id,
-            'approved_at' => now(),
-        ]);
+        $this->createAcceptedStaffAssignment($officer, $event);
 
         $student = $this->userWithRole(UserRole::STUDENT);
         $registration = Registration::factory()->confirmed()->create([
@@ -191,12 +180,13 @@ class ReportTest extends TestCase
 
         $this->actingAs($officer)
             ->getJson('/api/v1/reports/dashboard')
-            ->assertForbidden();
+            ->assertOk()
+            ->assertJsonPath('data.staff.assigned_events_count', 1)
+            ->assertJsonPath('data.staff.check_ins_count', 1);
 
         $this->actingAs($officer)
-            ->getJson('/api/v1/officer/dashboard')
+            ->getJson('/api/v1/staff/dashboard')
             ->assertOk()
-            ->assertJsonPath('data.active', true)
             ->assertJsonPath('data.assigned_events_count', 1)
             ->assertJsonPath('data.check_ins_count', 1)
             ->assertJsonPath('data.assigned_events.0.id', $event->id);
@@ -283,20 +273,7 @@ class ReportTest extends TestCase
         $unassignedEvent = $this->publishedEvent($organization);
         $otherOrganizationEvent = $this->publishedEvent(Organization::factory()->create());
 
-        $application = CheckInOfficerApplication::create([
-            'organization_id' => $organization->id,
-            'user_id' => $officer->id,
-            'status' => CheckInOfficerApplicationStatus::APPROVED,
-        ]);
-        OrganizationCheckInOfficer::create([
-            'organization_id' => $organization->id,
-            'user_id' => $officer->id,
-            'application_id' => $application->id,
-            'approved_by' => $officer->id,
-            'approved_at' => now(),
-        ]);
-        $event->officers()->attach($officer->id);
-        $otherOrganizationEvent->officers()->attach($officer->id);
+        $invitation = $this->createAcceptedStaffAssignment($officer, $event);
 
         $student = User::factory()->create([
             'name' => 'Siti Aminah',
@@ -361,23 +338,21 @@ class ReportTest extends TestCase
             ->getJson("/api/v1/reports/attendance/{$otherOrganizationEvent->id}")
             ->assertForbidden();
 
-        $application->update([
-            'organization_id' => $otherOrganizationEvent->organization_id,
-        ]);
-
-        $this->actingAs($officer)
-            ->getJson("/api/v1/reports/events/{$event->id}")
-            ->assertForbidden();
-
-        $application->update(['organization_id' => $organization->id]);
         $organization->update(['status' => Organization::STATUS_INACTIVE]);
 
         $this->actingAs($officer)
             ->getJson("/api/v1/reports/events/{$event->id}")
-            ->assertForbidden();
+            ->assertOk()
+            ->assertJsonPath('data.summary.confirmed_registrations_count', 1);
 
-        $organization->update(['status' => Organization::STATUS_ACTIVE]);
-        $application->update(['status' => CheckInOfficerApplicationStatus::DISABLED]);
+        $this->actingAs($officer)
+            ->getJson("/api/v1/reports/attendance/{$event->id}")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1);
+
+        $this->actingAs(User::query()->findOrFail($invitation->invited_by))
+            ->deleteJson("/api/v1/events/{$event->id}/staff-assignments/{$invitation->event_officer_id}")
+            ->assertNoContent();
 
         $this->actingAs($officer)
             ->getJson("/api/v1/reports/events/{$event->id}")
@@ -460,7 +435,7 @@ class ReportTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_super_admin_can_view_any_event_report(): void
+    public function test_platform_admin_cannot_view_event_level_reports(): void
     {
         $organization = Organization::factory()->create();
         $event = $this->publishedEvent($organization);
@@ -473,13 +448,16 @@ class ReportTest extends TestCase
 
         $this->actingAs($admin)
             ->getJson("/api/v1/reports/events/{$event->id}")
-            ->assertOk()
-            ->assertJsonPath('data.summary.confirmed_registrations_count', 1);
+            ->assertForbidden();
 
         $this->actingAs($admin)
             ->getJson("/api/v1/reports/attendance/{$event->id}")
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/reports/dashboard')
             ->assertOk()
-            ->assertJsonPath('data.meta.total', 0);
+            ->assertJsonPath('data.platform.confirmed_registrations_count', 1);
     }
 
     public function test_guest_cannot_access_report_endpoints(): void

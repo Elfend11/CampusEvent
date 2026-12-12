@@ -10,6 +10,20 @@ Branch: `docs/architecture-amendment`
 - Arah desain dipertahankan: teal CampusEvent, hirarki dan kepadatan sesuai konteks, tanpa statistik rekaan atau redesign template. Perubahan hanya pada masalah yang terbukti saat verifikasi.
 - Commit terakhir saat tindak lanjut engineering adalah `de07f6e` (2026-12-02). Tindak lanjut dependency/CI/deployment dicatat terpisah di `docs/PORTFOLIO.md` dan `docs/DEPLOYMENT.md`; tidak ada perubahan UI pada sesi tersebut.
 
+## Sinkronisasi navigasi final
+
+Checkpoint UI/UX ini dipertahankan sebagai bukti historis. Setelah revisi
+navigasi berikutnya, aplikasi menggunakan satu `AppLayout`/`AppNavbar` dan konteks
+aktif berdasarkan auth dan assignment:
+
+- User/Mahasiswa biasa: Beranda, Jelajahi Event, Dashboard, Tiket.
+- Staff aktif: Beranda, Organisasi, Lihat Situs, profil akun.
+- CIO: Dashboard, Organisasi, Transfer CIO, Lihat Situs.
+- Admin: Dashboard, Manajemen Organisasi, Profil Admin, Lihat Situs.
+
+Menu Undangan Staff bukan menu mahasiswa umum dan tidak boleh tampil sebagai
+navigasi dashboard mahasiswa. Role dan assignment Staff tetap diverifikasi backend.
+
 ## Status fase UI/UX
 
 | Area | Status | Bukti dan catatan |
@@ -21,7 +35,7 @@ Branch: `docs/architecture-amendment`
 | Event discovery dan detail event | Selesai | Filter/kategori, pencarian, serta state pendaftaran terbuka/tertutup diperiksa. Registrasi tertutup untuk pengunjung anonim kini menampilkan `Pendaftaran sudah ditutup.` alih-alih CTA login yang menyesatkan. |
 | Registrasi dan pembayaran simulasi | Selesai | State pending, lunas, dan gagal diperiksa dengan data sementara. Notifikasi gagal yang sebelumnya memakai gaya sukses dihapus; status kartu dan catatan pembayaran sudah menjadi umpan balik yang jelas. |
 | Tiket digital dan registrasi saya | Selesai | Daftar tiket, detail tiket dengan QR/token, filter status, dan daftar registrasi berisi data diperiksa pada desktop dan mobile. |
-| Check-in dan akses role | Selesai | Menu/route `CHECK_IN_OFFICER` dan `SUPER_ADMIN` selaras middleware; SUPER_ADMIN boleh melewati penugasan event. Token tidak valid menampilkan `Check-in gagal` / `Tiket tidak ditemukan.` |
+| Check-in dan akses role | Selesai secara historis | Route legacy `CHECK_IN_OFFICER` dinonaktifkan dari UI. Staff target menggunakan `event_officers + invitation ACCEPTED`; Admin platform tidak menerima hak check-in otomatis. Scanner aktif ditautkan ke workspace Staff dan pemindaian disimpan oleh backend. |
 | Manajemen event | Selesai | Pagination `ManageEventsView.vue` kini mengambil seluruh halaman API (batas 50 halaman); event ke-21 tidak lagi diam-diam hilang dari daftar. |
 | Organisasi dan laporan | Selesai | `OrganizationDetailView.vue` memakai istilah Indonesia konsisten: status `Aktif|Tidak aktif`, peran `Anggota|Admin`, label `Peran`. Laporan dan total `Rp 0` diperiksa. |
 | Booking oleh admin | Selesai sesuai role yang ada | Hanya role `STUDENT` yang dapat POST registrasi; akun multi-role `SUPER_ADMIN` + `STUDENT` tetap dapat. Keputusan ini konsisten dengan `docs/REQUIREMENTS.md` §3.4/FR-24, `docs/prompt.md` #17, `DatabaseSeeder`, middleware `role:STUDENT`, dan tes. Logika izin/backend tidak diubah lebih lanjut. |

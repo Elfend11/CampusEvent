@@ -3,8 +3,13 @@
 namespace Tests\Feature\Auth;
 
 use App\Enums\UserRole;
+use App\Models\Attendance;
+use App\Models\Payment;
+use App\Models\Registration;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -118,6 +123,25 @@ class UserManagementTest extends TestCase
         $response->assertStatus(422)->assertJsonValidationErrors('roles.0');
     }
 
+    public function test_super_admin_cannot_change_user_email_without_d10_workflow(): void
+    {
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $user = $this->userWithRole(UserRole::STUDENT);
+        $originalEmail = $user->email;
+
+        $this->actingAs($admin)
+            ->putJson("/api/v1/users/{$user->id}", [
+                'email' => 'direct-change@example.test',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $user->id,
+            'email' => $originalEmail,
+        ]);
+    }
+
     public function test_super_admin_cannot_delete_own_account(): void
     {
         $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
@@ -127,5 +151,61 @@ class UserManagementTest extends TestCase
             ->assertStatus(422);
 
         $this->assertDatabaseHas('users', ['id' => $admin->id]);
+    }
+
+    public function test_deleting_user_preserves_transaction_and_activity_history(): void
+    {
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $user = $this->userWithRole(UserRole::STUDENT);
+        $registration = Registration::factory()->confirmed()->create(['user_id' => $user->id]);
+        $payment = Payment::factory()->paid()->create(['registration_id' => $registration->id]);
+        $ticket = Ticket::factory()->create(['registration_id' => $registration->id]);
+        $attendance = Attendance::factory()->create([
+            'ticket_id' => $ticket->id,
+            'officer_id' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->deleteJson("/api/v1/users/{$user->id}")
+            ->assertNoContent();
+
+        $this->assertSoftDeleted('users', ['id' => $user->id]);
+        $this->assertDatabaseHas('user_roles', ['user_id' => $user->id, 'role' => UserRole::STUDENT->value]);
+        $this->assertDatabaseHas('registrations', ['id' => $registration->id]);
+        $this->assertDatabaseHas('payments', ['id' => $payment->id]);
+        $this->assertDatabaseHas('tickets', ['id' => $ticket->id]);
+        $this->assertDatabaseHas('attendances', ['id' => $attendance->id]);
+    }
+
+    public function test_soft_deleted_user_cannot_log_in(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'deactivated@example.test',
+            'password' => 'password',
+        ]);
+        $user->delete();
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'deactivated@example.test',
+            'password' => 'password',
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('email');
+
+        $this->assertGuest();
+    }
+
+    public function test_user_with_registration_history_cannot_be_hard_deleted(): void
+    {
+        $user = User::factory()->create();
+        $registration = Registration::factory()->confirmed()->create(['user_id' => $user->id]);
+
+        try {
+            $user->forceDelete();
+            $this->fail('A user referenced by registration history must not be hard-deleted.');
+        } catch (QueryException) {
+            $this->assertDatabaseHas('users', ['id' => $user->id]);
+            $this->assertDatabaseHas('registrations', ['id' => $registration->id]);
+        }
     }
 }

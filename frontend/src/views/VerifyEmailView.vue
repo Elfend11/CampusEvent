@@ -11,7 +11,6 @@ const route = useRoute()
 const router = useRouter()
 
 const email = ref(typeof route.query.email === 'string' ? route.query.email : '')
-const isOfficerRegistration = ref(route.query.type === 'officer')
 const code = ref('')
 const error = ref(null)
 const notice = ref(null)
@@ -43,7 +42,7 @@ function startCooldown(seconds) {
 
 onMounted(() => {
   if (!email.value) {
-    router.replace({ name: isOfficerRegistration.value ? 'register-officer' : 'register-student' })
+    router.replace({ name: 'register-student' })
     return
   }
 
@@ -72,7 +71,6 @@ async function submit() {
       name: 'login',
       query: {
         verified: '1',
-        ...(isOfficerRegistration.value ? { type: 'officer' } : {}),
       },
     })
   } catch (err) {

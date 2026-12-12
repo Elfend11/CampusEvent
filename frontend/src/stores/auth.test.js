@@ -8,6 +8,7 @@ vi.mock('@/services/api', () => ({
   default: {
     get: vi.fn(),
     post: vi.fn(),
+    put: vi.fn(),
   },
 }))
 
@@ -37,6 +38,51 @@ describe('auth store', () => {
     expect(auth.hasRole('STUDENT')).toBe(true)
     expect(auth.hasAnyRole(['SUPER_ADMIN', 'STUDENT'])).toBe(true)
     expect(auth.hasRole('SUPER_ADMIN')).toBe(false)
+  })
+
+  it('derives CIO context from assigned organizations rather than global roles', () => {
+    const auth = useAuthStore()
+    auth.user = {
+      id: 7,
+      roles: ['STUDENT'],
+      cio_organizations: [{ id: 2, name: 'Himpunan' }],
+    }
+
+    expect(auth.isCio).toBe(true)
+
+    auth.user.cio_organizations = []
+
+    expect(auth.isCio).toBe(false)
+  })
+
+  it('derives Staff access from accepted event assignments rather than global roles', () => {
+    const auth = useAuthStore()
+    auth.user = {
+      id: 8,
+      roles: ['STUDENT'],
+      staff_events: [{ id: 14, title: 'Seminar' }],
+    }
+
+    expect(auth.isStaff).toBe(true)
+
+    auth.user.staff_events = []
+
+    expect(auth.isStaff).toBe(false)
+  })
+
+  it('updates profile data through the authenticated profile endpoint', async () => {
+    api.put.mockResolvedValueOnce({
+      data: { data: { id: 9, name: 'Nama Baru', roles: ['STUDENT'] } },
+    })
+
+    const auth = useAuthStore()
+    auth.user = { id: 9, name: 'Nama Lama', roles: ['STUDENT'] }
+
+    const updated = await auth.updateProfile({ name: 'Nama Baru' })
+
+    expect(api.put).toHaveBeenCalledWith('/profile', { name: 'Nama Baru' })
+    expect(updated.name).toBe('Nama Baru')
+    expect(auth.user.name).toBe('Nama Baru')
   })
 
   it('treats an expired session as unauthenticated without throwing', async () => {

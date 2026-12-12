@@ -3,6 +3,7 @@
 namespace Tests\Feature\Registration;
 
 use App\Enums\EventStatus;
+use App\Enums\PaymentStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
@@ -13,6 +14,7 @@ use App\Models\Registration;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
@@ -125,6 +127,98 @@ class RegistrationTest extends TestCase
         ]);
     }
 
+    public function test_inactive_organizations_cannot_accept_new_registrations(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+
+        foreach ([Organization::STATUS_INACTIVE, Organization::STATUS_SUSPENDED] as $status) {
+            $event = $this->paidEvent([
+                'organization_id' => Organization::factory()->create(['status' => $status])->id,
+                'capacity' => 1,
+            ]);
+
+            $this->actingAs($student)
+                ->postJson('/api/v1/registrations', ['event_id' => $event->id])
+                ->assertStatus(422)
+                ->assertJsonPath('message', 'Organisasi tidak menerima pendaftaran baru.');
+
+            $this->assertDatabaseMissing('registrations', [
+                'user_id' => $student->id,
+                'event_id' => $event->id,
+            ]);
+            $this->assertSame(0, $event->fresh()->reserved_count);
+            $this->assertSame(0, $event->fresh()->sold_count);
+        }
+    }
+
+    public function test_inactive_organization_does_not_break_an_existing_pending_retry(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $organization = Organization::factory()->create();
+        $event = $this->paidEvent([
+            'organization_id' => $organization->id,
+            'capacity' => 1,
+        ]);
+        $first = $this->actingAs($student)
+            ->postJson('/api/v1/registrations', ['event_id' => $event->id])
+            ->assertCreated();
+        $registrationId = $first->json('data.id');
+
+        $this->actingAs($admin)
+            ->patchJson("/api/v1/organizations/{$organization->id}/status", [
+                'status' => Organization::STATUS_INACTIVE,
+                'reason' => 'Organisasi dihentikan sementara.',
+            ])
+            ->assertOk();
+
+        $this->actingAs($student)
+            ->postJson('/api/v1/registrations', ['event_id' => $event->id])
+            ->assertOk()
+            ->assertJsonPath('data.id', $registrationId);
+
+        $this->assertDatabaseCount('registrations', 1);
+        $this->assertSame(1, $event->fresh()->reserved_count);
+    }
+
+    public function test_registration_and_ticket_history_remain_available_after_organization_deactivation(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $platformAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $organization = Organization::factory()->create();
+        $event = $this->freeEvent(['organization_id' => $organization->id]);
+        $registrationResponse = $this->actingAs($student)
+            ->postJson('/api/v1/registrations', ['event_id' => $event->id])
+            ->assertCreated();
+        $registrationId = $registrationResponse->json('data.id');
+        $ticketId = $registrationResponse->json('data.ticket.id');
+
+        $this->actingAs($platformAdmin)
+            ->patchJson("/api/v1/organizations/{$organization->id}/status", [
+                'status' => Organization::STATUS_INACTIVE,
+                'reason' => 'Organisasi dihentikan sementara.',
+            ])
+            ->assertOk();
+
+        $this->actingAs($student)
+            ->getJson("/api/v1/registrations/{$registrationId}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $registrationId);
+
+        $this->actingAs($student)
+            ->getJson("/api/v1/tickets/{$ticketId}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $ticketId);
+
+        $this->actingAs($platformAdmin)
+            ->getJson("/api/v1/registrations/{$registrationId}")
+            ->assertForbidden();
+
+        $this->actingAs($platformAdmin)
+            ->getJson("/api/v1/tickets/{$ticketId}")
+            ->assertForbidden();
+    }
+
     public function test_student_can_reserve_paid_event_for_ten_minutes(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);
@@ -137,10 +231,10 @@ class RegistrationTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.status', RegistrationStatus::PENDING->value)
             ->assertJsonPath('data.ticket', null)
-            ->assertJsonPath('data.payment.status', \App\Enums\PaymentStatus::PENDING->value)
+            ->assertJsonPath('data.payment.status', PaymentStatus::PENDING->value)
             ->assertJsonPath('data.payment.amount', 25000);
 
-        $expiresAt = \Illuminate\Support\Carbon::parse($response->json('data.expires_at'));
+        $expiresAt = Carbon::parse($response->json('data.expires_at'));
         $this->assertEqualsWithDelta(
             now()->addMinutes(10)->timestamp,
             $expiresAt->timestamp,
@@ -266,7 +360,7 @@ class RegistrationTest extends TestCase
         $this->assertSame(1, $event->fresh()->reserved_count);
         $this->assertSame(1, Registration::count());
         $this->assertTrue(
-            \Illuminate\Support\Carbon::parse($second->json('data.expires_at'))->isFuture(),
+            Carbon::parse($second->json('data.expires_at'))->isFuture(),
         );
     }
 

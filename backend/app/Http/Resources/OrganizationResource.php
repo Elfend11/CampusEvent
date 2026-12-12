@@ -2,11 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Organization;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * @mixin \App\Models\Organization
+ * @mixin Organization
  */
 class OrganizationResource extends JsonResource
 {
@@ -20,6 +21,10 @@ class OrganizationResource extends JsonResource
             'name' => $this->name,
             'type' => $this->type,
             'status' => $this->status,
+            'cio' => $this->whenLoaded('cio', fn () => $this->cio ? [
+                'id' => $this->cio->id,
+                'name' => $this->cio->name,
+            ] : null),
             'members_count' => $this->whenCounted('members'),
             'members' => $this->whenLoaded(
                 'members',

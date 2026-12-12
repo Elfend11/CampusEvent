@@ -62,6 +62,7 @@ class DemoEventsSeeder extends Seeder
 
                 if ($existingDemo !== null) {
                     $alreadyPresent++;
+
                     continue;
                 }
 
@@ -96,7 +97,7 @@ class DemoEventsSeeder extends Seeder
 
             if ($markedCount !== count($events)) {
                 throw new RuntimeException(
-                    "Expected exactly ".count($events)." marked demo events, found {$markedCount}. No events were seeded.",
+                    'Expected exactly '.count($events)." marked demo events, found {$markedCount}. No events were seeded.",
                 );
             }
         });

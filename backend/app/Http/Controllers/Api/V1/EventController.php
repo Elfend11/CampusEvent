@@ -5,16 +5,12 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\EventStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Event\AssignOfficerRequest;
 use App\Http\Requests\Event\StoreEventRequest;
 use App\Http\Requests\Event\UpdateEventRequest;
 use App\Http\Requests\Event\UpdateEventStatusRequest;
 use App\Http\Resources\EventResource;
-use App\Http\Resources\UserResource;
 use App\Models\Event;
 use App\Models\Organization;
-use App\Models\OrganizationCheckInOfficer;
-use App\Models\User;
 use App\Services\EventService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,22 +25,25 @@ class EventController extends Controller
         $user = $request->user();
         $query = Event::query()->with('organization');
 
-        $isManager = $user !== null
-            && $user->hasAnyRole([UserRole::SUPER_ADMIN, UserRole::ORGANIZATION_ADMIN]);
+        if ($request->boolean('mine')) {
+            abort_if($user === null, 401);
+            abort_if($user->hasRole(UserRole::SUPER_ADMIN), 403);
 
-        if ($request->boolean('mine') && $isManager) {
-            if (! $user->hasRole(UserRole::SUPER_ADMIN)) {
-                $query->whereHas(
-                    'organization.members',
-                    fn ($query) => $query->where('user_id', $user->id),
-                );
-            }
+            $query->whereHas(
+                'organization',
+                fn ($query) => $query->where('cio_user_id', $user->id),
+            );
 
             if ($request->filled('status')) {
                 $query->where('status', $request->string('status'));
             }
         } else {
-            $query->where('status', EventStatus::PUBLISHED->value);
+            $query
+                ->where('status', EventStatus::PUBLISHED->value)
+                ->whereHas(
+                    'organization',
+                    fn ($query) => $query->where('status', Organization::STATUS_ACTIVE),
+                );
         }
 
         $query
@@ -66,14 +65,14 @@ class EventController extends Controller
         );
     }
 
-    public function store(StoreEventRequest $request): JsonResponse
+    public function store(StoreEventRequest $request, EventService $events): JsonResponse
     {
         /** @var Organization $organization */
         $organization = Organization::findOrFail($request->validated('organization_id'));
 
         Gate::authorize('create', [Event::class, $organization]);
 
-        $event = Event::create([
+        $event = $events->create($organization, [
             ...$request->safe()->except('status'),
             'reserved_count' => 0,
             'sold_count' => 0,
@@ -90,12 +89,6 @@ class EventController extends Controller
         $this->authorize('view', $event);
 
         $event->load('organization');
-
-        // Officer identities are only relevant to event managers. Public
-        // consumers must never receive officer names or email addresses.
-        if (Gate::allows('manageOfficers', $event)) {
-            $event->load('officers');
-        }
 
         return response()->json([
             'data' => new EventResource($event),
@@ -126,6 +119,7 @@ class EventController extends Controller
         $updated = $events->updateStatus(
             $event,
             EventStatus::from($request->validated('status')),
+            $request->user(),
         );
 
         return response()->json([
@@ -142,71 +136,6 @@ class EventController extends Controller
         }
 
         $event->delete();
-
-        return response()->noContent();
-    }
-
-    public function officers(Event $event): AnonymousResourceCollection
-    {
-        $this->authorize('manageOfficers', $event);
-
-        return UserResource::collection($event->officers()->orderBy('name')->get());
-    }
-
-    public function assignOfficer(AssignOfficerRequest $request, Event $event): JsonResponse
-    {
-        $this->authorize('manageOfficers', $event);
-
-        $officer = User::findOrFail($request->validated('user_id'));
-
-        abort_unless(
-            $officer->hasRole(UserRole::CHECK_IN_OFFICER)
-                && OrganizationCheckInOfficer::query()
-                    ->where('organization_id', $event->organization_id)
-                    ->where('user_id', $officer->id)
-                    ->exists(),
-            422,
-            'Hanya petugas terverifikasi untuk organisasi event ini yang dapat ditugaskan.',
-        );
-
-        $attached = $event->officers()->syncWithoutDetaching([$officer->id]);
-
-        if (empty($attached['attached'])) {
-            return response()->json([
-                'message' => 'Pengguna sudah ditugaskan pada event ini.',
-            ], 422);
-        }
-
-        return response()->json([
-            'data' => new UserResource($officer->load('roles')),
-        ], 201);
-    }
-
-    public function officerCandidate(Event $event): JsonResponse
-    {
-        $this->authorize('manageOfficers', $event);
-
-        $assignment = OrganizationCheckInOfficer::query()
-            ->with('user:id,name,email')
-            ->where('organization_id', $event->organization_id)
-            ->first();
-
-        return response()->json([
-            'data' => $assignment
-                ? [
-                    'id' => $assignment->user->id,
-                    'name' => $assignment->user->name,
-                    'email' => $assignment->user->email,
-                ]
-                : null,
-        ]);
-    }
-
-    public function removeOfficer(Event $event, User $user): Response
-    {
-        $this->authorize('manageOfficers', $event);
-
-        $event->officers()->detach($user->id);
 
         return response()->noContent();
     }

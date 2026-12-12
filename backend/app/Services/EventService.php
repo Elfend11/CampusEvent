@@ -4,11 +4,45 @@ namespace App\Services;
 
 use App\Enums\EventStatus;
 use App\Models\Event;
+use App\Models\Organization;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class EventService
 {
+    /**
+     * Create an event while serializing publication against organization status changes.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function create(Organization $organization, array $attributes): Event
+    {
+        return DB::transaction(function () use ($organization, $attributes) {
+            $lockedOrganization = Organization::query()
+                ->whereKey($organization->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $status = $attributes['status'] ?? EventStatus::DRAFT->value;
+            $status = $status instanceof EventStatus ? $status : EventStatus::from((string) $status);
+
+            if (
+                $status === EventStatus::PUBLISHED
+                && $lockedOrganization->status !== Organization::STATUS_ACTIVE
+            ) {
+                throw ValidationException::withMessages([
+                    'status' => 'Event tidak dapat dipublikasikan karena organisasi tidak aktif.',
+                ]);
+            }
+
+            return Event::create([
+                ...$attributes,
+                'organization_id' => $lockedOrganization->id,
+                'status' => $status,
+            ]);
+        }, 3);
+    }
+
     /**
      * Update event attributes while preserving the inventory invariant.
      *
@@ -47,9 +81,9 @@ class EventService
     /**
      * Change event status under the same event-row lock used by registration.
      */
-    public function updateStatus(Event $event, EventStatus $target): Event
+    public function updateStatus(Event $event, EventStatus $target, User $actor): Event
     {
-        return DB::transaction(function () use ($event, $target) {
+        return DB::transaction(function () use ($event, $target, $actor) {
             /** @var Event $locked */
             $locked = Event::query()
                 ->whereKey($event->id)
@@ -63,7 +97,25 @@ class EventService
                     ]);
                 }
 
+                if ($target === EventStatus::PUBLISHED) {
+                    $organization = Organization::query()
+                        ->whereKey($locked->organization_id)
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
+                    if ($organization->status !== Organization::STATUS_ACTIVE) {
+                        throw ValidationException::withMessages([
+                            'status' => 'Event tidak dapat dipublikasikan karena organisasi tidak aktif.',
+                        ]);
+                    }
+                }
+
                 $locked->update(['status' => $target]);
+
+                if ($target === EventStatus::CANCELLED) {
+                    app(StaffInvitationService::class)
+                        ->revokeForCancelledEvent($locked, $actor);
+                }
             }
 
             return $locked;

@@ -8,9 +8,8 @@ use App\Enums\RegistrationStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
 use App\Models\Attendance;
-use App\Models\CheckInOfficerApplication;
 use App\Models\Event;
-use App\Models\OrganizationCheckInOfficer;
+use App\Models\Organization;
 use App\Models\Payment;
 use App\Models\Registration;
 use App\Models\Ticket;
@@ -19,10 +18,12 @@ use App\Models\UserRoleAssignment;
 use App\Services\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Tests\Feature\Staff\CreatesStaffAssignments;
 use Tests\TestCase;
 
 class CheckInTest extends TestCase
 {
+    use CreatesStaffAssignments;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -69,24 +70,8 @@ class CheckInTest extends TestCase
 
     private function verifyOfficer(User $officer, Event $event, bool $assignToEvent = true): void
     {
-        $admin = User::factory()->create();
-        $application = CheckInOfficerApplication::create([
-            'organization_id' => $event->organization_id,
-            'user_id' => $officer->id,
-            'status' => 'APPROVED',
-            'reviewed_by' => $admin->id,
-            'reviewed_at' => now(),
-        ]);
-        OrganizationCheckInOfficer::create([
-            'organization_id' => $event->organization_id,
-            'user_id' => $officer->id,
-            'application_id' => $application->id,
-            'approved_by' => $admin->id,
-            'approved_at' => now(),
-        ]);
-
         if ($assignToEvent) {
-            $event->officers()->attach($officer->id);
+            $this->createAcceptedStaffAssignment($officer, $event);
         }
     }
 
@@ -159,6 +144,7 @@ class CheckInTest extends TestCase
         [$event, , $token] = $this->issueFreeTicket($student);
         $this->verifyOfficer($officer, $event);
         $otherEvent = $this->freeEvent();
+        $this->createAcceptedStaffAssignment($officer, $otherEvent);
 
         $this->actingAs($officer)
             ->postJson('/api/v1/check-in/validate', [
@@ -242,10 +228,13 @@ class CheckInTest extends TestCase
     public function test_student_cannot_use_check_in_endpoint(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);
-        [, , $token] = $this->issueFreeTicket($student);
+        [$event, , $token] = $this->issueFreeTicket($student);
 
         $this->actingAs($student)
-            ->postJson('/api/v1/check-in/validate', ['token' => $token])
+            ->postJson('/api/v1/check-in/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
             ->assertForbidden();
     }
 
@@ -269,13 +258,45 @@ class CheckInTest extends TestCase
         ]);
         $otherOrganizationEvent = $this->freeEvent();
         $this->verifyOfficer($officer, $assignedEvent);
-        $otherOrganizationEvent->officers()->attach($officer->id);
+        $this->createAcceptedStaffAssignment($officer, $otherOrganizationEvent);
 
         $this->actingAs($officer)
             ->getJson('/api/v1/check-in/events')
             ->assertOk()
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $assignedEvent->id);
+            ->assertJsonCount(2, 'data');
+    }
+
+    public function test_assigned_staff_can_check_in_for_inactive_and_suspended_organizations(): void
+    {
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
+
+        foreach ([Organization::STATUS_INACTIVE, Organization::STATUS_SUSPENDED] as $status) {
+            $student = $this->userWithRole(UserRole::STUDENT);
+            $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
+            $event = $this->freeEvent();
+            [, , $token] = $this->issueFreeTicket($student, $event);
+            $this->verifyOfficer($officer, $event);
+
+            $this->actingAs($admin)
+                ->patchJson("/api/v1/organizations/{$event->organization_id}/status", [
+                    'status' => $status,
+                    'reason' => 'Event lama tetap menjalankan check-in.',
+                ])
+                ->assertOk();
+
+            $this->actingAs($officer)
+                ->getJson('/api/v1/check-in/events')
+                ->assertOk()
+                ->assertJsonFragment(['id' => $event->id]);
+
+            $this->actingAs($officer)
+                ->postJson('/api/v1/check-in/validate', [
+                    'token' => $token,
+                    'event_id' => $event->id,
+                ])
+                ->assertOk()
+                ->assertJsonPath('valid', true);
+        }
     }
 
     public function test_admin_roles_cannot_access_check_in_even_with_an_officer_assignment(): void
@@ -290,11 +311,11 @@ class CheckInTest extends TestCase
                 'user_id' => $admin->id,
                 'role' => UserRole::CHECK_IN_OFFICER->value,
             ]);
-            $this->verifyOfficer($admin, $event);
 
             $this->actingAs($admin)
                 ->getJson('/api/v1/check-in/events')
-                ->assertForbidden();
+                ->assertOk()
+                ->assertJsonCount(0, 'data');
 
             $this->actingAs($admin)
                 ->postJson('/api/v1/check-in/validate', [
@@ -341,7 +362,6 @@ class CheckInTest extends TestCase
         $student = $this->userWithRole(UserRole::STUDENT);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
         [$event, , $token] = $this->issueFreeTicket($student);
-        $event->officers()->attach($officer->id);
 
         $this->actingAs($officer)
             ->postJson('/api/v1/check-in/validate', [

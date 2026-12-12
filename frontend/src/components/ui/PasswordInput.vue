@@ -72,6 +72,19 @@ const toggleLabel = computed(
 .password-control {
   position: relative;
   display: block;
+  width: 100%;
+}
+
+.password-control__input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 3.25rem 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
 }
 
 .password-control__toggle {

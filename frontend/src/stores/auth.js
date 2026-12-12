@@ -12,6 +12,8 @@ export const useAuthStore = defineStore('auth', {
   getters: {
     isAuthenticated: (state) => state.user !== null,
     roles: (state) => state.user?.roles ?? [],
+    isCio: (state) => (state.user?.cio_organizations?.length ?? 0) > 0,
+    isStaff: (state) => (state.user?.staff_events?.length ?? 0) > 0,
     hasRole: (state) => (role) => state.user?.roles?.includes(role) ?? false,
     hasAnyRole: (state) => (roles) => roles.some((role) => state.user?.roles?.includes(role)),
   },
@@ -54,16 +56,6 @@ export const useAuthStore = defineStore('auth', {
       return data
     },
 
-    async registerOfficer(payload) {
-      await axios.get('/sanctum/csrf-cookie', { withCredentials: true })
-
-      const { data } = await api.post('/auth/register/officer', payload)
-
-      // Officer registration only creates a pending application. No role is
-      // granted until a super admin approves it.
-      return data
-    },
-
     async verifyOtp(payload) {
       await axios.get('/sanctum/csrf-cookie', { withCredentials: true })
 
@@ -87,6 +79,12 @@ export const useAuthStore = defineStore('auth', {
         this.user = null
         this.initialized = true
       }
+    },
+
+    async updateProfile(payload) {
+      const { data } = await api.put('/profile', payload)
+      this.user = data.data
+      return data.data
     },
 
     clear() {

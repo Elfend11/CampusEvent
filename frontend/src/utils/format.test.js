@@ -42,6 +42,7 @@ describe('format utils', () => {
 
   it('renders schedule placeholders and date helpers safely', () => {
     expect(formatDateTime(null)).toBe('-')
+    expect(formatDateTime('not-a-date')).toBe('-')
     expect(formatEventDate(null)).toBe('Jadwal menyusul')
     expect(formatEventTime(null)).toBe('--.--')
     expect(isFutureDate('2999-01-01T00:00:00.000Z')).toBe(true)

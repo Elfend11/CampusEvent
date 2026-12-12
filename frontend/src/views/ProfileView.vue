@@ -1,22 +1,33 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 
 import AppAlert from '@/components/ui/AppAlert.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
+import PasswordInput from '@/components/ui/PasswordInput.vue'
 import api from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/format'
+
+const auth = useAuthStore()
 
 const profile = ref(null)
 const loading = ref(false)
 const error = ref(null)
+const saving = ref(false)
+const notice = ref(null)
+const formError = ref(null)
+const form = reactive({
+  name: '',
+  current_password: '',
+  password: '',
+})
 
 const roleLabels = {
   STUDENT: 'Mahasiswa',
   SUPER_ADMIN: 'Super Admin',
   ORGANIZATION_ADMIN: 'Admin Organisasi',
-  CHECK_IN_OFFICER: 'Check-in Officer',
 }
 
 async function loadProfile() {
@@ -26,10 +37,42 @@ async function loadProfile() {
   try {
     const { data } = await api.get('/profile')
     profile.value = data.data
+    form.name = data.data.name ?? ''
   } catch (requestError) {
     error.value = requestError.response?.data?.message ?? 'Gagal memuat profil akun.'
   } finally {
     loading.value = false
+  }
+}
+
+async function saveProfile() {
+  saving.value = true
+  notice.value = null
+  formError.value = null
+
+  const payload = { name: form.name }
+
+  if (form.password) {
+    payload.password = form.password
+    payload.current_password = form.current_password
+  }
+
+  const passwordChanged = Boolean(form.password)
+
+  try {
+    profile.value = await auth.updateProfile(payload)
+    form.current_password = ''
+    form.password = ''
+    notice.value = passwordChanged
+      ? 'Profil dan password berhasil diperbarui.'
+      : 'Profil berhasil diperbarui.'
+  } catch (requestError) {
+    formError.value =
+      requestError.response?.data?.message ??
+      Object.values(requestError.response?.data?.errors ?? {}).flat()[0] ??
+      'Profil tidak dapat diperbarui.'
+  } finally {
+    saving.value = false
   }
 }
 
@@ -86,6 +129,46 @@ onMounted(loadProfile)
           <dd>{{ formatDateTime(profile.created_at) }}</dd>
         </div>
       </dl>
+
+      <form class="profile-form" @submit.prevent="saveProfile">
+        <div>
+          <h2>Pengaturan akun</h2>
+          <p>Nama dapat diperbarui. Perubahan email tidak tersedia sampai alur OTP D-10 diaktifkan.</p>
+        </div>
+
+        <AppAlert v-if="notice" variant="success">{{ notice }}</AppAlert>
+        <AppAlert v-if="formError" variant="error">{{ formError }}</AppAlert>
+
+        <div class="field">
+          <label for="profile-name">Nama</label>
+          <input id="profile-name" v-model.trim="form.name" required maxlength="255" />
+        </div>
+
+        <div class="field">
+          <label for="profile-email">Email</label>
+          <input id="profile-email" :value="profile.email" type="email" disabled />
+          <small>Email tidak dapat diubah langsung.</small>
+        </div>
+
+        <div class="field">
+          <label for="profile-password">Password baru (opsional)</label>
+          <PasswordInput id="profile-password" v-model="form.password" autocomplete="new-password" />
+        </div>
+
+        <div v-if="form.password" class="field">
+          <label for="profile-current-password">Password saat ini</label>
+          <PasswordInput
+            id="profile-current-password"
+            v-model="form.current_password"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+
+        <AppButton type="submit" :loading="saving" :disabled="saving">
+          Simpan perubahan
+        </AppButton>
+      </form>
     </section>
   </section>
 </template>
@@ -177,5 +260,53 @@ onMounted(loadProfile)
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
+}
+
+.profile-form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.profile-form h2 {
+  margin: 0;
+}
+
+.profile-form h2 + p {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.profile-form .field {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.profile-form label {
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.profile-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.profile-form input:disabled {
+  background: var(--bg-subtle);
+  color: var(--muted);
+}
+
+.profile-form small {
+  color: var(--muted);
+  font-size: var(--text-xs);
 }
 </style>

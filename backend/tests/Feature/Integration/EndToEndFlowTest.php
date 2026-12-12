@@ -8,6 +8,9 @@ use App\Enums\RegistrationStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
 use App\Models\Event;
+use App\Models\Organization;
+use App\Models\OrganizationMember;
+use App\Models\StaffInvitation;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -85,17 +88,11 @@ class EndToEndFlowTest extends TestCase
         $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $superAdmin->update(['password' => bcrypt(self::PASSWORD)]);
 
-        // 1. Super Admin logs in and prepares organization accounts.
-        $this->login($superAdmin);
-
-        $organization = $this->actingAs($superAdmin)
-            ->postJson('/api/v1/organizations', [
-                'name' => 'Badan Eksekutif Mahasiswa',
-                'type' => 'BEM',
-                'status' => 'ACTIVE',
-            ])
-            ->assertCreated()
-            ->json('data');
+        // 1. The approved organization is a test fixture.
+        $organization = Organization::factory()->create([
+            'name' => 'Badan Eksekutif Mahasiswa',
+            'type' => 'BEM',
+        ]);
 
         // 2. Admin Organisasi, Petugas Check-in and Mahasiswa accounts.
         $orgAdmin = $this->createTestUser(
@@ -103,10 +100,13 @@ class EndToEndFlowTest extends TestCase
             'admin.org@campusevent.test',
             [UserRole::ORGANIZATION_ADMIN],
         );
+        $organization->cio_user_id = $orgAdmin->id;
+        $organization->save();
+
         $officer = $this->createTestUser(
             'Petugas Check-in',
             'officer@campusevent.test',
-            [UserRole::STUDENT],
+            [UserRole::STUDENT, UserRole::CHECK_IN_OFFICER],
         );
         $student = $this->createTestUser(
             'Mahasiswa Peserta',
@@ -114,35 +114,22 @@ class EndToEndFlowTest extends TestCase
             [UserRole::STUDENT],
         );
 
-        $this->actingAs($superAdmin)
-            ->postJson("/api/v1/organizations/{$organization['id']}/members", [
-                'user_id' => $orgAdmin->id,
-                'role' => 'ADMIN',
-            ])
-            ->assertCreated();
-        $this->actingAs($superAdmin)
-            ->postJson("/api/v1/organizations/{$organization['id']}/members", [
-                'user_id' => $officer->id,
-                'role' => 'MEMBER',
-            ])
-            ->assertCreated();
-
-        $officerApplication = $this->actingAs($officer)
-            ->postJson('/api/v1/check-in/officer-applications', [
-                'organization_id' => $organization['id'],
-            ])
-            ->assertCreated()
-            ->json('data');
-        $this->actingAs($superAdmin)
-            ->postJson("/api/v1/check-in/officer-applications/{$officerApplication['id']}/approve")
-            ->assertOk()
-            ->assertJsonPath('data.status', 'APPROVED');
+        OrganizationMember::create([
+            'organization_id' => $organization->id,
+            'user_id' => $orgAdmin->id,
+            'role' => OrganizationMember::ROLE_ADMIN,
+        ]);
+        OrganizationMember::create([
+            'organization_id' => $organization->id,
+            'user_id' => $officer->id,
+            'role' => OrganizationMember::ROLE_MEMBER,
+        ]);
 
         // 3. Admin Organisasi logs in and creates an event.
         $this->login($orgAdmin);
 
         $eventPayload = [
-            'organization_id' => $organization['id'],
+            'organization_id' => $organization->id,
             'title' => 'Seminar Teknologi Kampus 2026',
             'description' => 'Seminar tahunan tentang teknologi dan karier.',
             'location' => 'Auditorium Kampus',
@@ -161,15 +148,24 @@ class EndToEndFlowTest extends TestCase
             ->assertJsonPath('data.status', EventStatus::DRAFT->value)
             ->json('data');
 
-        // 4. Event is published and the check-in officer is assigned.
+        // 4. Event is published and the registered User accepts a Staff invitation.
         $this->actingAs($orgAdmin)
             ->patchJson("/api/v1/events/{$event['id']}/status", ['status' => EventStatus::PUBLISHED->value])
             ->assertOk()
             ->assertJsonPath('data.status', EventStatus::PUBLISHED->value);
 
-        $this->actingAs($orgAdmin)
-            ->postJson("/api/v1/events/{$event['id']}/officers", ['user_id' => $officer->id])
-            ->assertCreated();
+        $invitationResponse = $this->actingAs($orgAdmin)
+            ->postJson("/api/v1/events/{$event['id']}/staff-invitations", [
+                'candidate_email' => $officer->email,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'PENDING');
+        $invitationId = StaffInvitation::query()->findOrFail(
+            $invitationResponse->json('data.id'),
+        )->id;
+        $this->actingAs($officer)
+            ->postJson("/api/v1/staff-invitations/{$invitationId}/accept")
+            ->assertOk();
 
         // 5. Mahasiswa logs in and discovers the published event publicly.
         $this->login($student);

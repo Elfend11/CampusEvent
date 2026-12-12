@@ -4,8 +4,8 @@
 **Project:** CampusEvent  
 **Project Name:** Integrated Campus Event & Ticketing Management System  
 **Document:** Coding Rules & Engineering Standards  
-**Version:** 1.5
-**Status:** Approved Product Scope Baseline; Implementation Pending
+**Version:** 1.6
+**Status:** Approved Product Scope Baseline; Phase 1–8 implemented with documented residual risks
 **Purpose:** Menjadi pedoman teknis dan standar pengembangan yang wajib dipatuhi selama proses implementasi CampusEvent.
 
 ---
@@ -398,6 +398,8 @@ Keamanan harus diterapkan pada seluruh lapisan sistem.
 13. OTP wajib memiliki masa berlaku, batas percobaan, dan cooldown pengiriman ulang.
 14. Akun lama yang dinyatakan terverifikasi berdasarkan kebijakan/backfill yang disetujui tetap dapat login tanpa OTP ulang. Status record aktual tidak boleh dianggap sudah ter-backfill sebelum audit database; akun baru wajib mengikuti OTP.
 15. Respons API publik tidak boleh memuat email atau data pribadi petugas event.
+16. Perubahan password wajib memverifikasi password saat ini, mencabut personal access token yang ada, menghapus sesi database lain, dan meregenerasi sesi aktif.
+17. Perubahan email tidak boleh dilakukan melalui update profil langsung. Terapkan pending email dan OTP sesuai D-10; pertahankan email lama sampai verifikasi berhasil.
 
 ### 8.2 Authorization and Access Context
 
@@ -432,6 +434,8 @@ Aturan:
 5. Terapkan perlindungan XSS dan CSRF sesuai mekanisme autentikasi dan penggunaan aplikasi.
 6. Jangan mengekspos kredensial, secret, atau informasi internal.
 7. Jangan mempercayai ID resource yang dikirim frontend tanpa memeriksa hak akses pengguna.
+8. Beri batas 120 request/menit pada API terautentikasi dan throttle lebih ketat pada tindakan sensitif sesuai risiko.
+9. Batasi serialisasi catatan recovery dan verifikasi internal hanya kepada Admin yang berwenang; samarkan catatan tersebut dari histori yang diakses pihak transfer.
 
 ### 8.4 Sensitive Data
 
@@ -859,6 +863,7 @@ Sebuah fitur hanya dapat dinyatakan selesai apabila:
 | 1.3 | §6.2, §8.2, §11.6–§11.7 | Baseline D-01–D-10: akses kontekstual Admin/User/CIO/Staff, lifecycle organisasi dan Staff, transfer CIO, batas data Admin, pembatalan berwenang, perubahan email terverifikasi, dan larangan auto-mapping role legacy | Keputusan produk D-01–D-10 yang disetujui |
 | 1.4 | §6.2, §8.1–§8.2, §11.6–§11.7 | Constraint pendaftaran aktif, histori undangan, kunci identitas pengajuan, kebijakan akun lama, dan pemetaan istilah teknis yang eksplisit | Review dokumentasi Stage 8 |
 | 1.5 | §6.2, §8.1–§8.2, §11.6–§11.7 | Rincian target unique active registration, slot identity pengajuan, histori re-invite, dan verifikasi akun legacy | Revisi terbatas Stage 8 |
+| 1.6 | §8.1, §8.2, §8.3 | Pencabutan token/sesi setelah perubahan password, penolakan perubahan email langsung tanpa OTP D-10, filtering data recovery, dan throttle API | Phase 6 security hardening |
 
 ---
 

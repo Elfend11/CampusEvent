@@ -25,6 +25,7 @@ class CheckInTicketResource extends JsonResource
                 'title' => $this->registration->event->title,
             ],
             'owner' => [
+                'id' => $this->registration->user->id,
                 'name' => $this->registration->user->name,
             ],
             'attendance' => $this->whenLoaded('attendance', fn () => $this->attendance

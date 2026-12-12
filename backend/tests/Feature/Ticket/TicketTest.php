@@ -5,19 +5,19 @@ namespace Tests\Feature\Ticket;
 use App\Enums\EventStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
-use App\Models\CheckInOfficerApplication;
 use App\Models\Event;
-use App\Models\OrganizationCheckInOfficer;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
 use App\Services\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Tests\Feature\Staff\CreatesStaffAssignments;
 use Tests\TestCase;
 
 class TicketTest extends TestCase
 {
+    use CreatesStaffAssignments;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -37,22 +37,7 @@ class TicketTest extends TestCase
 
     private function verifyOfficer(User $officer, Event $event): void
     {
-        $admin = User::factory()->create();
-        $application = CheckInOfficerApplication::create([
-            'organization_id' => $event->organization_id,
-            'user_id' => $officer->id,
-            'status' => 'APPROVED',
-            'reviewed_by' => $admin->id,
-            'reviewed_at' => now(),
-        ]);
-        OrganizationCheckInOfficer::create([
-            'organization_id' => $event->organization_id,
-            'user_id' => $officer->id,
-            'application_id' => $application->id,
-            'approved_by' => $admin->id,
-            'approved_at' => now(),
-        ]);
-        $event->officers()->attach($officer->id);
+        $this->createAcceptedStaffAssignment($officer, $event);
     }
 
     private function freeEvent(array $overrides = []): Event
@@ -143,6 +128,17 @@ class TicketTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_platform_admin_cannot_view_another_users_ticket(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        [, $registration] = $this->issueFreeTicket($student);
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/tickets/{$registration['ticket']['id']}")
+            ->assertForbidden();
+    }
+
     public function test_assigned_officer_can_validate_active_ticket(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);
@@ -168,7 +164,10 @@ class TicketTest extends TestCase
         $this->verifyOfficer($officer, $event);
 
         $this->actingAs($officer)
-            ->postJson('/api/v1/tickets/validate', ['token' => 'tidak-ada'])
+            ->postJson('/api/v1/tickets/validate', [
+                'token' => 'tidak-ada',
+                'event_id' => $event->id,
+            ])
             ->assertNotFound();
     }
 
@@ -179,6 +178,7 @@ class TicketTest extends TestCase
         [$event, , $token] = $this->issueFreeTicket($student);
         $this->verifyOfficer($officer, $event);
         $otherEvent = $this->freeEvent();
+        $this->createAcceptedStaffAssignment($officer, $otherEvent);
 
         $this->actingAs($officer)
             ->postJson('/api/v1/tickets/validate', [
@@ -199,23 +199,32 @@ class TicketTest extends TestCase
         Ticket::find($registration['ticket']['id'])->update(['status' => TicketStatus::USED]);
 
         $this->actingAs($officer)
-            ->postJson('/api/v1/tickets/validate', ['token' => $token])
+            ->postJson('/api/v1/tickets/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
             ->assertStatus(409);
 
         Ticket::find($registration['ticket']['id'])->update(['status' => TicketStatus::VOID]);
 
         $this->actingAs($officer)
-            ->postJson('/api/v1/tickets/validate', ['token' => $token])
+            ->postJson('/api/v1/tickets/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
             ->assertStatus(409);
     }
 
     public function test_student_cannot_use_validation_endpoint(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);
-        [, , $token] = $this->issueFreeTicket($student);
+        [$event, , $token] = $this->issueFreeTicket($student);
 
         $this->actingAs($student)
-            ->postJson('/api/v1/tickets/validate', ['token' => $token])
+            ->postJson('/api/v1/tickets/validate', [
+                'token' => $token,
+                'event_id' => $event->id,
+            ])
             ->assertForbidden();
     }
 

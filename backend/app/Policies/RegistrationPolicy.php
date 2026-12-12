@@ -11,14 +11,12 @@ class RegistrationPolicy
     public function view(User $user, Registration $registration): bool
     {
         return $user->is($registration->user)
-            || $user->hasRole(UserRole::SUPER_ADMIN)
             || $this->isOrganizationAdminOf($user, $registration);
     }
 
     public function cancel(User $user, Registration $registration): bool
     {
-        return $user->hasRole(UserRole::SUPER_ADMIN)
-            || $this->isOrganizationAdminOf($user, $registration);
+        return $this->isOrganizationAdminOf($user, $registration);
     }
 
     private function isOrganizationAdminOf(User $user, Registration $registration): bool

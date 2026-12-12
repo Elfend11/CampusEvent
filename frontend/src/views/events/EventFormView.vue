@@ -7,7 +7,7 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import api from '@/services/api'
 import { categoryOptions } from '@/utils/categories'
-import { toDateTimeLocal, witaDateTimeToUtcIso } from '@/utils/format'
+import { formatDateTime, toDateTimeLocal, witaDateTimeToUtcIso } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,9 +15,11 @@ const router = useRouter()
 const isEdit = computed(() => Boolean(route.params.id))
 
 const organizations = ref([])
-const officers = ref([])
-const officerCandidate = ref(null)
-const officerError = ref(null)
+const staffAssignments = ref([])
+const staffEmail = ref('')
+const staffError = ref(null)
+const staffFeedback = ref(null)
+const staffSaving = ref(false)
 
 const form = reactive({
   organization_id: '',
@@ -82,14 +84,9 @@ async function loadEvent() {
   form.ticket_price = event.ticket_price
 }
 
-async function loadOfficers() {
-  const { data } = await api.get(`/events/${route.params.id}/officers`)
-  officers.value = data.data
-}
-
-async function loadOfficerCandidate() {
-  const { data } = await api.get(`/events/${route.params.id}/officer-candidate`)
-  officerCandidate.value = data.data
+async function loadStaff() {
+  const { data } = await api.get(`/events/${route.params.id}/staff`)
+  staffAssignments.value = data.data
 }
 
 async function load() {
@@ -100,7 +97,7 @@ async function load() {
     await loadOrganizations()
 
     if (isEdit.value) {
-      await Promise.all([loadEvent(), loadOfficers(), loadOfficerCandidate()])
+      await Promise.all([loadEvent(), loadStaff()])
     }
   } catch (err) {
     error.value = err.response?.data?.message ?? 'Gagal memuat data event.'
@@ -138,36 +135,65 @@ async function save() {
   }
 }
 
-async function assignOfficer() {
-  officerError.value = null
-
-  if (!officerCandidate.value) {
-    officerError.value = 'Belum ada petugas organisasi yang terverifikasi.'
-    return
-  }
-
+async function inviteStaff() {
+  staffError.value = null
+  staffFeedback.value = null
+  staffSaving.value = true
   try {
-    await api.post(`/events/${route.params.id}/officers`, {
-      user_id: officerCandidate.value.id,
+    await api.post(`/events/${route.params.id}/staff-invitations`, {
+      candidate_email: staffEmail.value.trim(),
     })
-    await loadOfficers()
+    staffEmail.value = ''
+    staffFeedback.value = 'Undangan Staff berhasil dikirim.'
+    await loadStaff()
   } catch (err) {
-    officerError.value =
+    staffError.value =
       err.response?.data?.message ??
       Object.values(err.response?.data?.errors ?? {}).flat()[0] ??
-      'Gagal menugaskan petugas.'
+      'Gagal mengirim undangan Staff.'
+  } finally {
+    staffSaving.value = false
   }
 }
 
-async function removeOfficer(officer) {
-  officerError.value = null
+async function resendInvitation(assignment) {
+  staffError.value = null
+  staffFeedback.value = null
 
   try {
-    await api.delete(`/events/${route.params.id}/officers/${officer.id}`)
-    await loadOfficers()
+    await api.post(
+      `/events/${route.params.id}/staff-assignments/${assignment.id}/resend`,
+    )
+    staffFeedback.value = `Undangan baru berhasil dikirim kepada ${assignment.user.name}.`
+    await loadStaff()
   } catch (err) {
-    officerError.value = err.response?.data?.message ?? 'Gagal menghapus petugas.'
+    staffError.value = err.response?.data?.message ?? 'Gagal mengirim ulang undangan.'
   }
+}
+
+async function revokeStaff(assignment) {
+  staffError.value = null
+  staffFeedback.value = null
+
+  try {
+    await api.delete(
+      `/events/${route.params.id}/staff-assignments/${assignment.id}`,
+    )
+    staffFeedback.value = `Penugasan ${assignment.user.name} telah dicabut.`
+    await loadStaff()
+  } catch (err) {
+    staffError.value = err.response?.data?.message ?? 'Gagal mencabut penugasan Staff.'
+  }
+}
+
+function staffStatusLabel(status) {
+  return {
+    PENDING: 'Menunggu jawaban',
+    ACCEPTED: 'Aktif',
+    REJECTED: 'Ditolak',
+    REVOKED: 'Dicabut',
+    EXPIRED: 'Kedaluwarsa',
+  }[status] ?? status
 }
 
 onMounted(load)
@@ -189,7 +215,7 @@ onMounted(load)
       </h1>
       <p class="page-intro__lead">
         {{ isEdit
-          ? 'Perbarui informasi event, jadwal, kapasitas, dan petugas check-in.'
+          ? 'Perbarui informasi event, jadwal, kapasitas, dan penugasan Staff.'
           : 'Lengkapi informasi event sebelum dipublikasikan ke mahasiswa.' }}
       </p>
     </header>
@@ -328,49 +354,87 @@ onMounted(load)
       </div>
     </form>
 
-    <section v-if="isEdit && !loading" class="form-section form-section--officers" aria-labelledby="officers-title">
+    <section v-if="isEdit && !loading" class="form-section form-section--staff" aria-labelledby="staff-title">
       <div class="form-section__head">
-        <h2 id="officers-title" class="form-section__title">Petugas check-in</h2>
+        <h2 id="staff-title" class="form-section__title">Staff event</h2>
         <p class="form-section__sub">
-          Hanya petugas organisasi yang sudah disetujui admin platform yang dapat ditugaskan.
+          Undang akun terdaftar. Penugasan aktif hanya setelah calon Staff menerima undangan.
         </p>
       </div>
 
-      <ul v-if="officers.length" class="officer-list">
-        <li v-for="officer in officers" :key="officer.id">
-          <div class="officer-list__main">
-            <span class="officer-list__name">{{ officer.name }}</span>
-            <span class="officer-list__email">{{ officer.email }}</span>
+      <form class="staff-invite-form" @submit.prevent="inviteStaff">
+        <div class="field">
+          <label for="staff-email">Email akun</label>
+          <input
+            id="staff-email"
+            v-model.trim="staffEmail"
+            type="email"
+            autocomplete="email"
+            required
+            placeholder="nama@contoh.ac.id"
+          />
+        </div>
+        <AppButton type="submit" variant="secondary" :loading="staffSaving">
+          Kirim undangan
+        </AppButton>
+      </form>
+
+      <AppAlert v-if="staffFeedback" variant="success" class="staff-alert">
+        {{ staffFeedback }}
+      </AppAlert>
+      <AppAlert v-if="staffError" variant="error" class="staff-alert">
+        {{ staffError }}
+      </AppAlert>
+
+      <ul v-if="staffAssignments.length" class="staff-list">
+        <li v-for="assignment in staffAssignments" :key="assignment.id">
+          <div class="staff-list__main">
+            <strong>{{ assignment.user.name }}</strong>
+            <span class="staff-list__email">{{ assignment.user.email }}</span>
+            <span class="staff-list__meta">
+              {{ staffStatusLabel(assignment.status) }}
+              <template v-if="assignment.latest_invitation">
+                · Undangan #{{ assignment.latest_invitation.invitation_number }}
+                · berlaku sampai {{ formatDateTime(assignment.latest_invitation.expires_at) }}
+              </template>
+            </span>
+            <span
+              v-if="assignment.latest_invitation?.response_reason"
+              class="staff-list__meta"
+            >
+              Alasan: {{ assignment.latest_invitation.response_reason }}
+            </span>
+            <ul v-if="assignment.history.length" class="staff-history">
+              <li v-for="entry in assignment.history" :key="entry.id">
+                {{ entry.action }} · {{ formatDateTime(entry.occurred_at) }}
+                <template v-if="entry.actor"> · {{ entry.actor.name }}</template>
+                <template v-if="entry.reason"> — {{ entry.reason }}</template>
+              </li>
+            </ul>
           </div>
-          <button type="button" class="officer-remove" @click="removeOfficer(officer)">
-            Hapus
-          </button>
+          <div class="staff-list__actions">
+            <AppButton
+              v-if="['REJECTED', 'REVOKED', 'EXPIRED'].includes(assignment.status)"
+              type="button"
+              size="sm"
+              variant="secondary"
+              @click="resendInvitation(assignment)"
+            >
+              Undang ulang
+            </AppButton>
+            <AppButton
+              v-if="['PENDING', 'ACCEPTED'].includes(assignment.status)"
+              type="button"
+              size="sm"
+              variant="secondary"
+              @click="revokeStaff(assignment)"
+            >
+              Cabut
+            </AppButton>
+          </div>
         </li>
       </ul>
-
-      <p v-else class="officer-empty">Belum ada petugas yang ditugaskan.</p>
-
-      <div v-if="officerCandidate" class="officer-form">
-        <p class="officer-empty">
-          Petugas terverifikasi: <strong>{{ officerCandidate.name }}</strong>
-          <span>({{ officerCandidate.email }})</span>
-        </p>
-        <AppButton
-          v-if="!officers.some((officer) => officer.id === officerCandidate.id)"
-          type="button"
-          variant="secondary"
-          @click="assignOfficer"
-        >
-          Tugaskan untuk event ini
-        </AppButton>
-      </div>
-      <p v-else class="officer-empty">
-        Belum ada petugas organisasi yang terverifikasi. Pengajuan harus disetujui admin platform sebelum petugas dapat ditugaskan.
-      </p>
-
-      <AppAlert v-if="officerError" variant="error" class="officer-alert">
-        {{ officerError }}
-      </AppAlert>
+      <p v-else class="staff-empty">Belum ada penugasan atau undangan Staff.</p>
     </section>
   </section>
 </template>
@@ -451,7 +515,7 @@ onMounted(load)
   box-shadow: var(--shadow-xs);
 }
 
-.form-section--officers {
+.form-section--staff {
   margin-top: 1rem;
 }
 
@@ -484,6 +548,24 @@ onMounted(load)
   color: var(--text-soft);
   font-size: var(--text-xs);
   font-weight: 600;
+}
+
+.staff-invite-form :deep(.field label) {
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.staff-invite-form :deep(.field input) {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
 }
 
 .event-form :deep(.field input),
@@ -526,13 +608,13 @@ onMounted(load)
   gap: 0.6rem;
 }
 
-.officer-list {
+.staff-list {
   margin: 0 0 1rem;
   padding: 0;
   list-style: none;
 }
 
-.officer-list li {
+.staff-list li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -542,40 +624,32 @@ onMounted(load)
   border-top: 1px solid var(--border);
 }
 
-.officer-list li:first-child {
+.staff-list li:first-child {
   border-top: 0;
 }
 
-.officer-list__main {
+.staff-list__main {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 0.1rem;
 }
 
-.officer-list__name {
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.officer-list__email {
+.staff-list__email,
+.staff-list__meta {
   color: var(--muted);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
 
-.officer-remove {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--error);
-  font: inherit;
+.staff-history {
+  margin: 0.35rem 0 0;
+  padding-left: 1.15rem;
+  color: var(--muted);
   font-size: var(--text-xs);
-  font-weight: 700;
-  cursor: pointer;
 }
 
-.officer-empty {
+.staff-empty {
   margin: 0 0 1rem;
   padding: 0.9rem 1rem;
   border: 1px dashed var(--border-strong);
@@ -584,19 +658,26 @@ onMounted(load)
   font-size: var(--text-sm);
 }
 
-.officer-form {
+.staff-invite-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 0.7rem;
+  margin-bottom: 1rem;
 }
 
-.officer-form .field {
+.staff-invite-form .field {
   flex: 1 1 12rem;
 }
 
-.officer-alert {
+.staff-alert {
   margin-top: 0.9rem;
+}
+
+.staff-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 @media (max-width: 520px) {
@@ -604,7 +685,7 @@ onMounted(load)
     flex: 1 1 auto;
   }
 
-  .officer-form :deep(.btn) {
+  .staff-invite-form :deep(.btn) {
     flex: 1 1 100%;
   }
 }

@@ -4,20 +4,20 @@ namespace Tests\Feature\Event;
 
 use App\Enums\EventStatus;
 use App\Enums\UserRole;
-use App\Models\CheckInOfficerApplication;
 use App\Models\Event;
-use App\Models\EventOfficer;
 use App\Models\Organization;
-use App\Models\OrganizationCheckInOfficer;
 use App\Models\OrganizationMember;
 use App\Models\Registration;
+use App\Models\StaffInvitation;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Feature\Staff\CreatesStaffAssignments;
 use Tests\TestCase;
 
 class EventManagementTest extends TestCase
 {
+    use CreatesStaffAssignments;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -44,27 +44,10 @@ class EventManagementTest extends TestCase
             'user_id' => $user->id,
             'role' => OrganizationMember::ROLE_ADMIN,
         ]);
+        $organization->cio_user_id = $user->id;
+        $organization->save();
 
         return $user;
-    }
-
-    private function verifyOfficer(User $officer, Organization $organization): void
-    {
-        $admin = User::factory()->create();
-        $application = CheckInOfficerApplication::create([
-            'organization_id' => $organization->id,
-            'user_id' => $officer->id,
-            'status' => 'APPROVED',
-            'reviewed_by' => $admin->id,
-            'reviewed_at' => now(),
-        ]);
-        OrganizationCheckInOfficer::create([
-            'organization_id' => $organization->id,
-            'user_id' => $officer->id,
-            'application_id' => $application->id,
-            'approved_by' => $admin->id,
-            'approved_at' => now(),
-        ]);
     }
 
     /**
@@ -153,8 +136,8 @@ class EventManagementTest extends TestCase
 
     public function test_event_schedule_round_trips_as_wita_without_changing_database_wall_time(): void
     {
-        $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $organization = Organization::factory()->create();
+        $admin = $this->organizationAdminOf($organization);
         $payload = $this->eventPayload($organization, [
             'registration_start' => '2027-01-15T01:00:00+08:00',
             'registration_end' => '2027-01-15T03:00:00+08:00',
@@ -162,7 +145,7 @@ class EventManagementTest extends TestCase
             'event_end' => '2027-01-15T07:00:00+08:00',
         ]);
 
-        $response = $this->actingAs($superAdmin)
+        $response = $this->actingAs($admin)
             ->postJson('/api/v1/events', $payload)
             ->assertCreated()
             ->assertJsonPath('data.registration_start', '2027-01-15T01:00:00+08:00')
@@ -180,7 +163,7 @@ class EventManagementTest extends TestCase
             'event_end' => '2027-01-15 07:00:00',
         ]);
 
-        $this->actingAs($superAdmin)
+        $this->actingAs($admin)
             ->putJson("/api/v1/events/{$eventId}", [
                 'event_start' => '2027-01-15T06:00:00+08:00',
                 'event_end' => '2027-01-15T08:00:00+08:00',
@@ -207,22 +190,22 @@ class EventManagementTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_super_admin_can_create_event_for_any_organization(): void
+    public function test_platform_admin_cannot_create_events(): void
     {
         $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $organization = Organization::factory()->create();
 
         $this->actingAs($superAdmin)
             ->postJson('/api/v1/events', $this->eventPayload($organization))
-            ->assertCreated();
+            ->assertForbidden();
     }
 
     public function test_event_dates_are_validated(): void
     {
-        $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $organization = Organization::factory()->create();
+        $admin = $this->organizationAdminOf($organization);
 
-        $this->actingAs($superAdmin)
+        $this->actingAs($admin)
             ->postJson('/api/v1/events', $this->eventPayload($organization, [
                 'event_start' => now()->addDay()->toDateTimeString(),
             ]))
@@ -232,19 +215,19 @@ class EventManagementTest extends TestCase
 
     public function test_event_status_transitions_are_validated(): void
     {
-        $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $event = Event::factory()->create(['status' => EventStatus::DRAFT]);
+        $admin = $this->organizationAdminOf($event->organization);
 
-        $this->actingAs($superAdmin)
+        $this->actingAs($admin)
             ->patchJson("/api/v1/events/{$event->id}/status", ['status' => 'CLOSED'])
             ->assertStatus(422);
 
-        $this->actingAs($superAdmin)
+        $this->actingAs($admin)
             ->patchJson("/api/v1/events/{$event->id}/status", ['status' => 'PUBLISHED'])
             ->assertOk()
             ->assertJsonPath('data.status', 'PUBLISHED');
 
-        $this->actingAs($superAdmin)
+        $this->actingAs($admin)
             ->patchJson("/api/v1/events/{$event->id}/status", ['status' => 'CLOSED'])
             ->assertOk()
             ->assertJsonPath('data.status', 'CLOSED');
@@ -252,19 +235,19 @@ class EventManagementTest extends TestCase
 
     public function test_capacity_cannot_drop_below_reserved_and_sold(): void
     {
-        $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $event = Event::factory()->create([
             'capacity' => 10,
             'reserved_count' => 4,
             'sold_count' => 3,
         ]);
+        $admin = $this->organizationAdminOf($event->organization);
 
-        $this->actingAs($superAdmin)
+        $this->actingAs($admin)
             ->putJson("/api/v1/events/{$event->id}", ['capacity' => 6])
             ->assertStatus(422)
             ->assertJsonValidationErrors('capacity');
 
-        $this->actingAs($superAdmin)
+        $this->actingAs($admin)
             ->putJson("/api/v1/events/{$event->id}", ['capacity' => 7])
             ->assertOk();
     }
@@ -292,8 +275,7 @@ class EventManagementTest extends TestCase
     {
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
         $event = Event::factory()->create(['status' => EventStatus::DRAFT]);
-        $this->verifyOfficer($officer, $event->organization);
-        EventOfficer::create(['event_id' => $event->id, 'user_id' => $officer->id]);
+        $this->createAcceptedStaffAssignment($officer, $event);
 
         $this->actingAs($officer)
             ->getJson("/api/v1/events/{$event->id}")
@@ -305,7 +287,7 @@ class EventManagementTest extends TestCase
         $event = Event::factory()->create(['status' => EventStatus::PUBLISHED]);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
         $officer->forceFill(['email' => 'petugas.rahasia@example.test'])->save();
-        EventOfficer::create(['event_id' => $event->id, 'user_id' => $officer->id]);
+        $this->createAcceptedStaffAssignment($officer, $event);
 
         $response = $this->getJson("/api/v1/events/{$event->id}");
 
@@ -315,45 +297,58 @@ class EventManagementTest extends TestCase
 
     public function test_event_manager_still_receives_officer_data(): void
     {
-        $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $event = Event::factory()->create(['status' => EventStatus::PUBLISHED]);
+        $admin = $this->organizationAdminOf($event->organization);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
-        EventOfficer::create(['event_id' => $event->id, 'user_id' => $officer->id]);
+        $this->createAcceptedStaffAssignment($officer, $event);
 
-        $this->actingAs($superAdmin)
-            ->getJson("/api/v1/events/{$event->id}")
+        $this->actingAs($admin)
+            ->getJson("/api/v1/events/{$event->id}/staff")
             ->assertOk()
-            ->assertJsonPath('data.officers.0.id', $officer->id)
-            ->assertJsonPath('data.officers.0.email', $officer->email);
+            ->assertJsonPath('data.0.user.id', $officer->id)
+            ->assertJsonPath('data.0.user.email', $officer->email);
     }
 
     public function test_manager_can_assign_and_remove_officers(): void
     {
-        $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $event = Event::factory()->create();
+        $admin = $this->organizationAdminOf($event->organization);
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
-        $this->verifyOfficer($officer, $event->organization);
 
-        $this->actingAs($superAdmin)
-            ->postJson("/api/v1/events/{$event->id}/officers", ['user_id' => $officer->id])
-            ->assertCreated();
+        $invitationResponse = $this->actingAs($admin)
+            ->postJson("/api/v1/events/{$event->id}/staff-invitations", [
+                'candidate_email' => $officer->email,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'PENDING');
 
-        $this->actingAs($superAdmin)
-            ->postJson("/api/v1/events/{$event->id}/officers", ['user_id' => $officer->id])
-            ->assertStatus(422);
+        $this->actingAs($admin)
+            ->postJson("/api/v1/events/{$event->id}/staff-invitations", [
+                'candidate_email' => $officer->email,
+            ])
+            ->assertStatus(409);
 
-        $this->actingAs($superAdmin)
-            ->getJson("/api/v1/events/{$event->id}/officers")
+        $invitation = StaffInvitation::query()->findOrFail($invitationResponse->json('data.id'));
+        $this->actingAs($officer)
+            ->postJson("/api/v1/staff-invitations/{$invitation->id}/accept")
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->getJson("/api/v1/events/{$event->id}/staff")
             ->assertOk()
-            ->assertJsonPath('data.0.id', $officer->id);
+            ->assertJsonPath('data.0.user.id', $officer->id)
+            ->assertJsonPath('data.0.status', 'ACCEPTED');
 
-        $this->actingAs($superAdmin)
-            ->deleteJson("/api/v1/events/{$event->id}/officers/{$officer->id}")
+        $this->actingAs($admin)
+            ->deleteJson(
+                "/api/v1/events/{$event->id}/staff-assignments/{$invitation->event_officer_id}",
+            )
             ->assertNoContent();
 
-        $this->assertDatabaseMissing('event_officers', [
+        $this->assertDatabaseHas('event_officers', [
             'event_id' => $event->id,
             'user_id' => $officer->id,
+            'status' => 'REVOKED',
         ]);
     }
 
@@ -411,15 +406,58 @@ class EventManagementTest extends TestCase
         $this->assertDatabaseHas('events', ['id' => $event->id]);
     }
 
-    public function test_super_admin_can_delete_empty_event(): void
+    public function test_platform_admin_cannot_delete_events(): void
     {
         $superAdmin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $event = Event::factory()->create();
 
         $this->actingAs($superAdmin)
             ->deleteJson("/api/v1/events/{$event->id}")
-            ->assertNoContent();
+            ->assertForbidden();
 
-        $this->assertDatabaseMissing('events', ['id' => $event->id]);
+        $this->assertDatabaseHas('events', ['id' => $event->id]);
+    }
+
+    public function test_inactive_organizations_cannot_publish_new_events(): void
+    {
+        foreach ([Organization::STATUS_INACTIVE, Organization::STATUS_SUSPENDED] as $status) {
+            $organization = Organization::factory()->create(['status' => $status]);
+            $admin = $this->organizationAdminOf($organization);
+            $event = Event::factory()->create([
+                'organization_id' => $organization->id,
+                'status' => EventStatus::DRAFT,
+            ]);
+
+            $this->actingAs($admin)
+                ->patchJson("/api/v1/events/{$event->id}/status", ['status' => EventStatus::PUBLISHED->value])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('status');
+
+            $this->actingAs($admin)
+                ->postJson('/api/v1/events', $this->eventPayload($organization, [
+                    'status' => EventStatus::PUBLISHED->value,
+                ]))
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('status');
+
+            $this->assertSame(EventStatus::DRAFT, $event->fresh()->status);
+        }
+    }
+
+    public function test_inactive_organization_published_events_are_not_publicly_discoverable(): void
+    {
+        $organization = Organization::factory()->create([
+            'status' => Organization::STATUS_INACTIVE,
+        ]);
+        $event = Event::factory()->create([
+            'organization_id' => $organization->id,
+            'status' => EventStatus::PUBLISHED,
+        ]);
+
+        $this->getJson('/api/v1/events')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $event->id]);
+
+        $this->getJson("/api/v1/events/{$event->id}")->assertForbidden();
     }
 }

@@ -8,10 +8,12 @@ use App\Http\Requests\Organization\StoreOrganizationMemberRequest;
 use App\Http\Requests\Organization\StoreOrganizationRequest;
 use App\Http\Requests\Organization\UpdateOrganizationMemberRequest;
 use App\Http\Requests\Organization\UpdateOrganizationRequest;
+use App\Http\Requests\Organization\UpdateOrganizationStatusRequest;
 use App\Http\Resources\OrganizationMemberResource;
 use App\Http\Resources\OrganizationResource;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\OrganizationStatusService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -27,10 +29,7 @@ class OrganizationController extends Controller
             ->withCount('members')
             ->when(
                 ! $request->user()->hasRole(UserRole::SUPER_ADMIN),
-                fn ($query) => $query->whereHas(
-                    'members',
-                    fn ($query) => $query->where('user_id', $request->user()->id),
-                ),
+                fn ($query) => $query->where('cio_user_id', $request->user()->id),
             )
             ->orderBy('name')
             ->paginate(20);
@@ -49,14 +48,21 @@ class OrganizationController extends Controller
         ], 201);
     }
 
-    public function show(Organization $organization): JsonResponse
+    public function show(Request $request, Organization $organization): JsonResponse
     {
         $this->authorize('view', $organization);
 
+        $organization->loadCount('members')->load('cio:id,name');
+
+        if (
+            ! $request->user()->hasRole(UserRole::SUPER_ADMIN)
+            && $organization->cio_user_id === $request->user()->id
+        ) {
+            $organization->load('members.user.roles');
+        }
+
         return response()->json([
-            'data' => new OrganizationResource(
-                $organization->loadCount('members')->load('members.user.roles'),
-            ),
+            'data' => new OrganizationResource($organization),
         ]);
     }
 
@@ -68,6 +74,25 @@ class OrganizationController extends Controller
 
         return response()->json([
             'data' => new OrganizationResource($organization->loadCount('members')),
+        ]);
+    }
+
+    public function updateStatus(
+        UpdateOrganizationStatusRequest $request,
+        Organization $organization,
+        OrganizationStatusService $statuses,
+    ): JsonResponse {
+        $this->authorize('changeStatus', $organization);
+
+        $updated = $statuses->update(
+            $organization,
+            $request->validated('status'),
+            $request->user(),
+            $request->validated('reason'),
+        );
+
+        return response()->json([
+            'data' => new OrganizationResource($updated->loadCount('members')),
         ]);
     }
 

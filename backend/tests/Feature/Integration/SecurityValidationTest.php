@@ -76,8 +76,8 @@ class SecurityValidationTest extends TestCase
         $this->actingAs($student)->getJson('/api/v1/organizations')->assertForbidden();
         $this->actingAs($student)->getJson("/api/v1/reports/events/{$event->id}")->assertForbidden();
         $this->actingAs($student)->getJson("/api/v1/reports/attendance/{$event->id}")->assertForbidden();
-        $this->actingAs($student)->postJson("/api/v1/events/{$event->id}/officers", [
-            'user_id' => $student->id,
+        $this->actingAs($student)->postJson("/api/v1/events/{$event->id}/staff-invitations", [
+            'candidate_email' => $student->email,
         ])->assertForbidden();
         $this->actingAs($student)->patchJson("/api/v1/events/{$event->id}/status", [
             'status' => EventStatus::CLOSED->value,
@@ -95,8 +95,8 @@ class SecurityValidationTest extends TestCase
         $this->actingAs($officer)->getJson('/api/v1/users')->assertForbidden();
         $this->actingAs($officer)->getJson('/api/v1/organizations')->assertForbidden();
         $this->actingAs($officer)->getJson("/api/v1/reports/events/{$event->id}")->assertForbidden();
-        $this->actingAs($officer)->postJson("/api/v1/events/{$event->id}/officers", [
-            'user_id' => $officer->id,
+        $this->actingAs($officer)->postJson("/api/v1/events/{$event->id}/staff-invitations", [
+            'candidate_email' => $officer->email,
         ])->assertForbidden();
     }
 

@@ -5,6 +5,21 @@ performed or verified from this repository.** Nothing in this document proves
 that the steps below work on a real host. Validate them on a staging environment
 before treating them as evidence.
 
+**Production Readiness Stage 1 audit status (2026-12-12):**
+
+- Full backup created and restore-tested:
+  `campusevent-full-20261212-224307.sql`.
+- SHA-256:
+  `4C18C37EEF5506B99ECC3C064FD549B37DC6BD2851FA80CF770D4FBFAE5B76F0`.
+- MySQL 8.0.30; active database `campusevent`; 31 base tables.
+- Restore test used an isolated database and verified 31 tables, 44 foreign keys,
+  26 CHECK constraints, 10 triggers, migration records, and zero table-content
+  mismatches.
+- Current environment remains `APP_ENV=local`, `APP_DEBUG=true`, localhost CORS,
+  database sessions, and SMTP configuration. None is a verified production setup.
+- D-10 verified email-change workflow remains NOT IMPLEMENTED.
+- No staging domain/database/deployment rehearsal was available in this session.
+
 ## 1. Target topology
 
 A conventional three-tier deployment:
@@ -215,7 +230,24 @@ Set writable permissions only where needed (`storage/`, `bootstrap/cache/`).
   suite.
 - File permissions and directory listing reviewed.
 
-## 13. Not yet verified
+## 13. Backup automation
+
+An operator-safe backup script is available at
+`../scripts/backup-campusevent.ps1`. It:
+
+- creates a timestamped full MySQL dump;
+- includes routines, triggers, events, and binary-safe data;
+- uses a temporary protected defaults file for the database password;
+- deletes the temporary defaults file after the dump;
+- prints file size and SHA-256;
+- does not delete existing backups.
+
+Set `CAMPUSEVENT_DB_PASSWORD` in the operator environment before running it.
+Set the remaining database values only through script parameters or an approved
+deployment secret mechanism. The script does not add or remove database users,
+databases, tables, or data.
+
+## 14. Not yet verified
 
 - No staging or production deployment has been executed.
 - No load test, penetration test, backup restore drill, or rollback drill has
