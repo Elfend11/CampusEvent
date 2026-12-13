@@ -22,7 +22,9 @@ function getWitaParts(date) {
 }
 
 export function formatDateTime(value) {
-  if (!value) {
+  const date = safeDate(value)
+
+  if (!date) {
     return '-'
   }
 
@@ -30,7 +32,7 @@ export function formatDateTime(value) {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: DISPLAY_TIME_ZONE,
-  }).format(new Date(value))
+  }).format(date)
 }
 
 function safeDate(value) {

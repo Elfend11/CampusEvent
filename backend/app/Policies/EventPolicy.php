@@ -2,12 +2,10 @@
 
 namespace App\Policies;
 
-use App\Enums\CheckInOfficerApplicationStatus;
 use App\Enums\EventStatus;
 use App\Enums\UserRole;
 use App\Models\Event;
 use App\Models\Organization;
-use App\Models\OrganizationCheckInOfficer;
 use App\Models\User;
 
 class EventPolicy
@@ -19,7 +17,10 @@ class EventPolicy
 
     public function view(?User $user, Event $event): bool
     {
-        if ($event->status === EventStatus::PUBLISHED) {
+        if (
+            $event->status === EventStatus::PUBLISHED
+            && $event->organization()->where('status', Organization::STATUS_ACTIVE)->exists()
+        ) {
             return true;
         }
 
@@ -27,20 +28,22 @@ class EventPolicy
             return false;
         }
 
-        return $this->isSuperAdmin($user)
-            || $this->isOrganizationAdminOf($user, $event)
+        if ($user->hasRole(UserRole::SUPER_ADMIN)) {
+            return false;
+        }
+
+        return $this->isCioOf($user, $event)
             || $this->isAssignedOfficer($user, $event);
     }
 
     public function create(User $user, Organization $organization): bool
     {
-        return $this->isSuperAdmin($user)
-            || $this->isOrganizationAdminOfOrganization($user, $organization);
+        return $this->isCioOfOrganization($user, $organization);
     }
 
     public function update(User $user, Event $event): bool
     {
-        return $this->isSuperAdmin($user) || $this->isOrganizationAdminOf($user, $event);
+        return $this->isCioOf($user, $event);
     }
 
     public function manageOfficers(User $user, Event $event): bool
@@ -48,78 +51,70 @@ class EventPolicy
         return $this->update($user, $event);
     }
 
+    public function manageStaff(User $user, Event $event): bool
+    {
+        return $this->isCioOf($user, $event);
+    }
+
     public function delete(User $user, Event $event): bool
     {
-        return $this->isSuperAdmin($user) || $this->isOrganizationAdminOf($user, $event);
+        return $this->isCioOf($user, $event);
     }
 
     public function viewReport(User $user, Event $event): bool
     {
+        if ($user->hasRole(UserRole::SUPER_ADMIN)) {
+            return false;
+        }
+
         return $this->viewParticipantEmails($user, $event)
             || $this->isActiveAssignedOfficer($user, $event);
     }
 
     public function viewParticipantEmails(User $user, Event $event): bool
     {
-        return $this->isSuperAdmin($user) || $this->isOrganizationAdminOf($user, $event);
+        return $this->isCioOf($user, $event);
     }
 
-    private function isSuperAdmin(User $user): bool
+    private function isCioOf(User $user, Event $event): bool
     {
-        return $user->hasRole(UserRole::SUPER_ADMIN);
-    }
-
-    private function isOrganizationAdminOf(User $user, Event $event): bool
-    {
-        if (! $user->hasRole(UserRole::ORGANIZATION_ADMIN)) {
+        if ($user->hasRole(UserRole::SUPER_ADMIN)) {
             return false;
         }
 
         return $event->organization()
-            ->whereHas('members', fn ($query) => $query->where('user_id', $user->id))
+            ->where('cio_user_id', $user->id)
             ->exists();
     }
 
-    private function isOrganizationAdminOfOrganization(User $user, Organization $organization): bool
+    private function isCioOfOrganization(User $user, Organization $organization): bool
     {
-        if (! $user->hasRole(UserRole::ORGANIZATION_ADMIN)) {
+        if ($user->hasRole(UserRole::SUPER_ADMIN)) {
             return false;
         }
 
-        return $organization->members()
-            ->where('user_id', $user->id)
-            ->exists();
+        return $organization->cio_user_id === $user->id;
     }
 
     private function isAssignedOfficer(User $user, Event $event): bool
     {
-        return $event->eventOfficers()->where('user_id', $user->id)->exists()
-            && OrganizationCheckInOfficer::query()
-                ->where('organization_id', $event->organization_id)
-                ->where('user_id', $user->id)
-                ->exists();
+        return $this->isAcceptedStaffFor($user, $event);
     }
 
     private function isActiveAssignedOfficer(User $user, Event $event): bool
     {
-        if (! $user->hasRole(UserRole::CHECK_IN_OFFICER)) {
+        return $this->isAcceptedStaffFor($user, $event);
+    }
+
+    private function isAcceptedStaffFor(User $user, Event $event): bool
+    {
+        if ($user->hasRole(UserRole::SUPER_ADMIN)) {
             return false;
         }
 
-        return $event->eventOfficers()->where('user_id', $user->id)->exists()
-            && $event->organization()
-                ->where('status', Organization::STATUS_ACTIVE)
-                ->exists()
-            && OrganizationCheckInOfficer::query()
-                ->where('organization_id', $event->organization_id)
-                ->where('user_id', $user->id)
-                ->whereHas(
-                    'application',
-                    fn ($query) => $query
-                        ->where('organization_id', $event->organization_id)
-                        ->where('user_id', $user->id)
-                        ->where('status', CheckInOfficerApplicationStatus::APPROVED->value),
-                )
-                ->exists();
+        return $event->eventOfficers()
+            ->where('user_id', $user->id)
+            ->acceptedAndCurrent()
+            ->exists();
     }
 }

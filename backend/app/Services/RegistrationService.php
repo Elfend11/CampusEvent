@@ -7,7 +7,11 @@ use App\Enums\PaymentStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\TicketStatus;
 use App\Models\Event;
+use App\Models\Organization;
+use App\Models\Payment;
 use App\Models\Registration;
+use App\Models\RegistrationCancellationAudit;
+use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -32,12 +36,21 @@ class RegistrationService
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            $organization = Organization::query()
+                ->whereKey($lockedEvent->organization_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $this->assertEventAcceptsRegistration($lockedEvent);
 
             /** @var Registration|null $registration */
             $registration = Registration::query()
                 ->where('user_id', $user->id)
                 ->where('event_id', $lockedEvent->id)
+                ->whereIn('status', [
+                    RegistrationStatus::PENDING,
+                    RegistrationStatus::CONFIRMED,
+                ])
                 ->lockForUpdate()
                 ->first();
 
@@ -54,7 +67,7 @@ class RegistrationService
                     ?->update(['status' => PaymentStatus::FAILED]);
 
                 $this->releaseReservedQuota($lockedEvent);
-                $registration->refresh();
+                $registration = null;
             }
 
             if ($registration?->status === RegistrationStatus::PENDING) {
@@ -71,6 +84,10 @@ class RegistrationService
 
             if ($lockedEvent->availableQuota() <= 0) {
                 abort(409, 'Kuota tiket sudah habis.');
+            }
+
+            if ($organization->status !== Organization::STATUS_ACTIVE) {
+                abort(422, 'Organisasi tidak menerima pendaftaran baru.');
             }
 
             $created = $registration === null;
@@ -151,9 +168,9 @@ class RegistrationService
     /**
      * Administrative cancellation. Safe to call repeatedly.
      */
-    public function cancel(Registration $registration): Registration
+    public function cancel(Registration $registration, User $actor, string $reason): Registration
     {
-        return DB::transaction(function () use ($registration) {
+        return DB::transaction(function () use ($registration, $actor, $reason) {
             $eventId = Registration::query()
                 ->whereKey($registration->id)
                 ->value('event_id');
@@ -175,24 +192,55 @@ class RegistrationService
                 ->firstOrFail();
 
             if (in_array($locked->status, [RegistrationStatus::EXPIRED, RegistrationStatus::CANCELLED], true)) {
-                return $locked->fresh(['event.organization', 'payment', 'ticket']);
+                return $locked->load(['event.organization', 'payment', 'ticket']);
             }
+
+            $payment = Payment::query()
+                ->where('registration_id', $locked->id)
+                ->lockForUpdate()
+                ->first();
+            $ticket = null;
 
             if ($locked->status === RegistrationStatus::PENDING) {
+                abort_if($event->reserved_count < 1, 409, 'Counter reservasi tidak konsisten.');
+
                 $locked->update(['status' => RegistrationStatus::CANCELLED]);
-                $this->releaseReservedQuota($event);
+                $event->decrement('reserved_count');
             } else {
+                abort_if($event->sold_count < 1, 409, 'Counter tiket terjual tidak konsisten.');
+
+                $ticket = Ticket::query()
+                    ->where('registration_id', $locked->id)
+                    ->lockForUpdate()
+                    ->first();
+                abort_if($ticket === null, 409, 'Tiket registrasi tidak ditemukan.');
+
                 $locked->update(['status' => RegistrationStatus::CANCELLED]);
-
-                if ($event->sold_count > 0) {
-                    $event->decrement('sold_count');
-                }
-
-                $ticket = $locked->ticket()->lockForUpdate()->first();
-                $ticket?->update(['status' => TicketStatus::VOID]);
+                $event->decrement('sold_count');
+                $ticket->update(['status' => TicketStatus::VOID]);
             }
 
-            return $locked->fresh(['event.organization', 'payment', 'ticket']);
+            $cioId = $event->organization()->value('cio_user_id');
+            $actorContext = (int) $cioId === $actor->id ? 'CIO' : 'ADMIN_EXCEPTION';
+
+            RegistrationCancellationAudit::query()->create([
+                'registration_id' => $locked->id,
+                'event_id' => $event->id,
+                'actor_id' => $actor->id,
+                'actor_context' => $actorContext,
+                'reason' => $reason,
+                'context' => [
+                    'organization_id' => $event->organization_id,
+                    'event_title' => $event->title,
+                ],
+                'occurred_at' => now(),
+            ]);
+
+            $locked->setRelation('event', $event->loadMissing('organization'));
+            $locked->setRelation('payment', $payment);
+            $locked->setRelation('ticket', $ticket);
+
+            return $locked;
         }, 3);
     }
 

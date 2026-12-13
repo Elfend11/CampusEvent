@@ -12,14 +12,13 @@
 use App\Enums\EventStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UserRole;
-use App\Models\CheckInOfficerApplication;
 use App\Models\Event;
 use App\Models\Organization;
-use App\Models\OrganizationCheckInOfficer;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
 use App\Services\RegistrationService;
+use App\Services\StaffInvitationService;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
@@ -65,6 +64,13 @@ $organization = Organization::create([
     'status' => 'ACTIVE',
 ]);
 
+$cio = User::create([
+    'name' => 'Check-in Concurrency CIO',
+    'email' => 'checkin.cio@campusevent.test',
+    'password' => bcrypt('password'),
+]);
+$organization->forceFill(['cio_user_id' => $cio->id])->save();
+
 $event = Event::create([
     'organization_id' => $organization->id,
     'title' => 'Check-in Concurrency Event',
@@ -94,28 +100,16 @@ $officer = User::create([
     'password' => bcrypt('password'),
 ]);
 
-UserRoleAssignment::create(['user_id' => $officer->id, 'role' => UserRole::CHECK_IN_OFFICER->value]);
 $admin = User::create([
     'name' => 'Check-in Concurrency Admin',
     'email' => 'checkin.admin@campusevent.test',
     'password' => bcrypt('password'),
 ]);
 UserRoleAssignment::create(['user_id' => $admin->id, 'role' => UserRole::SUPER_ADMIN->value]);
-$application = CheckInOfficerApplication::create([
-    'organization_id' => $organization->id,
-    'user_id' => $officer->id,
-    'status' => 'APPROVED',
-    'reviewed_by' => $admin->id,
-    'reviewed_at' => now(),
-]);
-OrganizationCheckInOfficer::create([
-    'organization_id' => $organization->id,
-    'user_id' => $officer->id,
-    'application_id' => $application->id,
-    'approved_by' => $admin->id,
-    'approved_at' => now(),
-]);
-$event->officers()->attach($officer->id);
+
+$staffService = $app->make(StaffInvitationService::class);
+$invitation = $staffService->invite($cio, $event, $officer->email);
+$staffService->respond($officer, $invitation, true);
 
 $registration = $app->make(RegistrationService::class)
     ->register($student, $event);
@@ -129,7 +123,7 @@ $worker = __DIR__.'/checkin_worker.php';
 $commands = [];
 
 for ($i = 0; $i < ATTEMPTS; $i++) {
-    $commands[] = [PHP_BINARY, $worker, $token, (string) $officer->id];
+    $commands[] = [PHP_BINARY, $worker, $token, (string) $officer->id, (string) $event->id];
 }
 
 $startedAt = microtime(true);

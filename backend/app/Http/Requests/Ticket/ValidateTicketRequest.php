@@ -18,7 +18,7 @@ class ValidateTicketRequest extends FormRequest
     {
         return [
             'token' => ['required', 'string', 'max:255'],
-            'event_id' => ['sometimes', 'integer', 'exists:events,id'],
+            'event_id' => ['required', 'integer', 'exists:events,id'],
         ];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Registration\CancelRegistrationRequest;
 use App\Http\Requests\Registration\StoreRegistrationRequest;
 use App\Http\Resources\RegistrationResource;
 use App\Models\Event;
@@ -52,11 +53,18 @@ class RegistrationController extends Controller
         ]);
     }
 
-    public function cancel(Registration $registration, RegistrationService $service): JsonResponse
-    {
+    public function cancel(
+        CancelRegistrationRequest $request,
+        Registration $registration,
+        RegistrationService $service,
+    ): JsonResponse {
         $this->authorize('cancel', $registration);
 
-        $cancelled = $service->cancel($registration);
+        $cancelled = $service->cancel(
+            $registration,
+            $request->user(),
+            $request->validated('reason'),
+        );
 
         return response()->json([
             'data' => new RegistrationResource($cancelled),

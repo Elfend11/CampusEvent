@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -16,7 +17,7 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
 
     /**
      * The attributes that are mass assignable.
@@ -67,11 +68,21 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(EmailVerificationCode::class);
     }
 
+    public function emailChangeCode(): HasOne
+    {
+        return $this->hasOne(EmailChangeCode::class);
+    }
+
     public function organizations(): BelongsToMany
     {
         return $this->belongsToMany(Organization::class, 'organization_members')
             ->withPivot('role')
             ->withTimestamps();
+    }
+
+    public function cioOrganizations(): HasMany
+    {
+        return $this->hasMany(Organization::class, 'cio_user_id');
     }
 
     public function officerEvents(): BelongsToMany
@@ -80,9 +91,25 @@ class User extends Authenticatable implements MustVerifyEmail
             ->withTimestamps();
     }
 
+    public function staffEvents(): BelongsToMany
+    {
+        return $this->belongsToMany(Event::class, 'event_officers')
+            ->withPivot(['status', 'expires_at'])
+            ->wherePivot('status', EventOfficer::STATUS_ACCEPTED)
+            ->whereHas('eventOfficers', function ($query) {
+                $query->where('user_id', $this->id)
+                    ->acceptedAndCurrent();
+            });
+    }
+
     public function checkInOfficerApplications(): HasMany
     {
         return $this->hasMany(CheckInOfficerApplication::class);
+    }
+
+    public function organizationApplications(): HasMany
+    {
+        return $this->hasMany(OrganizationApplication::class, 'applicant_user_id');
     }
 
     public function checkInOfficerOrganizations(): HasMany

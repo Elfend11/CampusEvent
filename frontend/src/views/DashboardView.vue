@@ -24,30 +24,37 @@ const error = ref(null)
 const roleLabels = {
   SUPER_ADMIN: 'Admin platform',
   ORGANIZATION_ADMIN: 'Admin organisasi',
-  CHECK_IN_OFFICER: 'Petugas check-in',
   STUDENT: 'Mahasiswa',
+  STAFF: 'Staff event',
 }
 
 const roleTones = {
   SUPER_ADMIN: 'teal',
   ORGANIZATION_ADMIN: 'blue',
-  CHECK_IN_OFFICER: 'amber',
   STUDENT: 'neutral',
 }
 
-const isAdmin = computed(() => auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']))
-const isOfficer = computed(
-  () =>
-    auth.hasRole('CHECK_IN_OFFICER') &&
-    !auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']),
-)
+const isAdmin = computed(() => auth.hasRole('SUPER_ADMIN'))
+const isCio = computed(() => auth.isCio)
+const isOfficer = computed(() => auth.isStaff)
 const isStudent = computed(() => auth.hasRole('STUDENT'))
 
 const quickActions = computed(() => {
   const actions = []
 
   if (isAdmin.value) {
-    actions.push({ label: 'Kelola event', to: { name: 'manage-events' }, variant: 'primary' })
+    actions.push({ label: 'Manajemen Organisasi', to: { name: 'organizations' }, variant: 'primary' })
+  }
+
+  if (isCio.value) {
+    const organization = auth.user?.cio_organizations?.[0]
+    actions.push({
+      label: 'Kelola event',
+      to: organization
+        ? { name: 'organization-detail', params: { id: organization.id }, query: { tab: 'events' } }
+        : { name: 'organizations' },
+      variant: 'primary',
+    })
     actions.push({ label: 'Organisasi', to: { name: 'organizations' }, variant: 'secondary' })
   }
 
@@ -55,7 +62,7 @@ const quickActions = computed(() => {
     actions.push({ label: 'Buka check-in', to: { name: 'check-in' }, variant: 'secondary' })
   }
 
-  if (isStudent.value && !isAdmin.value && !isOfficer.value) {
+  if (isStudent.value && !isAdmin.value && !isCio.value && !isOfficer.value) {
     actions.push({ label: 'Jelajahi event', to: { name: 'events' }, variant: 'primary' })
     actions.push({ label: 'Tiket saya', to: { name: 'tickets' }, variant: 'secondary' })
     actions.push({ label: 'Registrasi saya', to: { name: 'registrations' }, variant: 'secondary' })
@@ -158,6 +165,10 @@ function restOf(stats) {
           <li v-for="role in auth.roles" :key="role">
             {{ roleLabels[role] ?? role }}
           </li>
+          <li v-if="isCio">CIO</li>
+        </ul>
+        <ul v-else-if="isCio" class="role-list">
+          <li>CIO</li>
         </ul>
       </div>
 
@@ -222,6 +233,27 @@ function restOf(stats) {
             <dd>{{ stat.value }}</dd>
           </div>
         </dl>
+
+        <div class="admin-attention">
+          <RouterLink
+            :to="{ name: 'organizations', query: { tab: 'pending' } }"
+            class="attention-card"
+          >
+            <span class="attention-card__value">
+              {{ report.platform.pending_organization_applications_count ?? 0 }}
+            </span>
+            <span class="attention-card__label">Pengajuan menunggu persetujuan</span>
+          </RouterLink>
+          <RouterLink
+            :to="{ name: 'organizations' }"
+            class="attention-card"
+          >
+            <span class="attention-card__value">
+              {{ report.platform.pending_cio_transfers_count ?? 0 }}
+            </span>
+            <span class="attention-card__label">Transfer CIO menunggu persetujuan</span>
+          </RouterLink>
+        </div>
       </div>
 
       <div v-if="report.organizations" class="dash-section">
@@ -262,7 +294,7 @@ function restOf(stats) {
         </div>
       </div>
 
-      <div v-if="report.officer" class="dash-section">
+      <div v-if="report.staff" class="dash-section">
         <div class="dash-section__head">
           <div>
             <h2 class="dash-section__title">Ringkasan petugas</h2>
@@ -272,19 +304,19 @@ function restOf(stats) {
 
         <div class="stat-lead stat-lead--pair">
           <div class="stat-tile">
-            <span class="stat-tile__value">{{ report.officer.assigned_events_count }}</span>
+            <span class="stat-tile__value">{{ report.staff.assigned_events_count }}</span>
             <span class="stat-tile__label">Event ditugaskan</span>
           </div>
           <div class="stat-tile">
-            <span class="stat-tile__value">{{ report.officer.check_ins_count }}</span>
+            <span class="stat-tile__value">{{ report.staff.check_ins_count }}</span>
             <span class="stat-tile__label">Total check-in</span>
           </div>
         </div>
 
-        <div v-if="report.officer.assigned_events?.length" class="dash-list">
+        <div v-if="report.staff.assigned_events?.length" class="dash-list">
           <h3 class="dash-list__title">Event ditugaskan</h3>
           <ul>
-            <li v-for="event in report.officer.assigned_events" :key="event.id">
+            <li v-for="event in report.staff.assigned_events" :key="event.id">
               <div class="dash-list__main">
                 <span class="dash-list__name">{{ event.title }}</span>
                 <span class="dash-list__meta">
@@ -299,7 +331,7 @@ function restOf(stats) {
         <p v-else class="dash-empty">Belum ada event yang ditugaskan untuk akun ini.</p>
       </div>
 
-      <div v-if="report.student && isStudent && !isAdmin && !isOfficer" class="dash-section">
+      <div v-if="report.student && isStudent && !isAdmin && !isCio" class="dash-section">
         <div class="dash-section__head">
           <div>
             <h2 class="dash-section__title">Aktivitas mahasiswa</h2>
@@ -540,6 +572,45 @@ function restOf(stats) {
   font-size: var(--text-sm);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.admin-attention {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.attention-card {
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.attention-card__value {
+  min-width: 2.25rem;
+  color: var(--brand-700);
+  font-size: 1.55rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.attention-card__label {
+  color: var(--text-soft);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+@media (max-width: 620px) {
+  .admin-attention {
+    grid-template-columns: 1fr;
+  }
 }
 
 .dash-list {

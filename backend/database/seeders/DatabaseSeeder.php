@@ -45,5 +45,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $admin->roles()->where('role', '!=', UserRole::SUPER_ADMIN->value)->delete();
+
+        $this->call(DemoAccountsSeeder::class);
     }
 }

@@ -25,16 +25,73 @@ const page = ref(1)
 const report = ref(null)
 const loading = ref(false)
 const error = ref(null)
-const isOfficerReport = computed(() => route.name === 'officer-event-report')
 const canSearchParticipantEmail = computed(
-  () =>
-    !isOfficerReport.value &&
-    auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN']),
+  () => auth.isCio,
+)
+
+// Staff can open event reports, but event management is CIO-only. Send them
+// back to their Staff workspace instead of a route the guard would reject.
+const backTarget = computed(() =>
+  auth.isCio ? { name: 'manage-events' } : { name: 'staff-organizations' },
 )
 
 const hasFilters = computed(
   () => Boolean(search.value.trim()) || (activeTab.value === 'registrations' && Boolean(status.value)),
 )
+
+const canCancelRegistrations = computed(() => auth.isCio)
+const cancelTarget = ref(null)
+const cancelReason = ref('')
+const cancelling = ref(false)
+const cancellationError = ref(null)
+const cancellationNotice = ref(null)
+
+function openCancellation(registration) {
+  cancelTarget.value = registration
+  cancelReason.value = ''
+  cancellationError.value = null
+  cancellationNotice.value = null
+}
+
+function closeCancellation() {
+  cancelTarget.value = null
+  cancelReason.value = ''
+  cancellationError.value = null
+}
+
+async function submitCancellation() {
+  if (!cancelTarget.value) {
+    return
+  }
+
+  const reason = cancelReason.value.trim()
+
+  if (reason.length < 10) {
+    cancellationError.value = 'Alasan pembatalan minimal 10 karakter.'
+    return
+  }
+
+  cancelling.value = true
+  cancellationError.value = null
+  cancellationNotice.value = null
+
+  try {
+    await api.post(`/registrations/${cancelTarget.value.id}/cancel`, { reason })
+    cancellationNotice.value =
+      `Registrasi ${cancelTarget.value.user?.name ?? 'peserta'} dibatalkan. `
+      + 'Kuota dilepas; tiket lama menjadi VOID jika sudah terbit, dan pembayaran tidak direfund.'
+    cancelTarget.value = null
+    cancelReason.value = ''
+    await load()
+  } catch (err) {
+    cancellationError.value =
+      err.response?.data?.errors?.reason?.[0]
+      ?? err.response?.data?.message
+      ?? 'Pembatalan belum dapat disimpan. Coba lagi.'
+  } finally {
+    cancelling.value = false
+  }
+}
 
 const summaryGroups = computed(() => {
   const summary = report.value?.summary
@@ -137,10 +194,10 @@ onMounted(load)
         </p>
       </div>
       <RouterLink
-        :to="isOfficerReport ? { name: 'officer-dashboard' } : { name: 'manage-events' }"
+        :to="backTarget"
         class="report-back"
       >
-        {{ isOfficerReport ? 'Kembali ke portal petugas' : 'Kembali ke event' }}
+        Kembali ke event
       </RouterLink>
     </header>
 
@@ -221,6 +278,62 @@ onMounted(load)
         <AppButton type="submit">Terapkan filter</AppButton>
       </form>
 
+      <AppAlert
+        v-if="cancellationNotice"
+        variant="success"
+        title="Pembatalan tersimpan"
+      >
+        {{ cancellationNotice }}
+      </AppAlert>
+
+      <form
+        v-if="cancelTarget"
+        class="cancel-panel"
+        aria-labelledby="cancel-panel-title"
+        @submit.prevent="submitCancellation"
+      >
+        <div>
+          <h2 id="cancel-panel-title">
+            Batalkan registrasi {{ cancelTarget.user?.name ?? 'peserta' }}
+          </h2>
+          <p>
+            Kuota akan dilepas satu kali. Jika tiket sudah terbit, tiket lama menjadi VOID.
+            Riwayat pembayaran tetap tersimpan; pembayaran simulasi tidak direfund.
+          </p>
+        </div>
+
+        <div class="field">
+          <label for="cancel-reason">Alasan pembatalan</label>
+          <textarea
+            id="cancel-reason"
+            v-model="cancelReason"
+            minlength="10"
+            maxlength="1000"
+            rows="3"
+            required
+            :disabled="cancelling"
+          />
+        </div>
+
+        <AppAlert v-if="cancellationError" variant="error" title="Pembatalan gagal">
+          {{ cancellationError }}
+        </AppAlert>
+
+        <div class="cancel-actions">
+          <AppButton type="submit" :loading="cancelling" :disabled="cancelling">
+            Konfirmasi pembatalan
+          </AppButton>
+          <AppButton
+            type="button"
+            variant="secondary"
+            :disabled="cancelling"
+            @click="closeCancellation"
+          >
+            Batal
+          </AppButton>
+        </div>
+      </form>
+
       <p v-if="loading" class="report-loading__message" role="status" aria-live="polite">
         Memuat data...
       </p>
@@ -246,6 +359,7 @@ onMounted(load)
                 <th scope="col">Kode tiket</th>
                 <th scope="col">Pembayaran</th>
                 <th scope="col">Waktu daftar</th>
+                <th v-if="canCancelRegistrations" scope="col">Tindakan</th>
               </tr>
             </thead>
             <tbody>
@@ -262,6 +376,18 @@ onMounted(load)
                   {{ registration.payment ? paymentStatusLabel(registration.payment.status) : '-' }}
                 </td>
                 <td>{{ formatDateTime(registration.created_at) }}</td>
+                <td v-if="canCancelRegistrations">
+                  <AppButton
+                    v-if="['PENDING', 'CONFIRMED'].includes(registration.status)"
+                    size="sm"
+                    variant="secondary"
+                    :disabled="cancelling"
+                    @click="openCancellation(registration)"
+                  >
+                    Batalkan
+                  </AppButton>
+                  <span v-else class="muted">-</span>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -491,6 +617,63 @@ onMounted(load)
 .report-filters select:focus {
   border-color: var(--brand-300);
   box-shadow: 0 0 0 4px rgb(20 184 166 / 12%);
+}
+
+.cancel-panel {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem;
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--error);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.cancel-panel h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.cancel-panel p {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.cancel-panel .field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.cancel-panel label {
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.cancel-panel textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  resize: vertical;
+}
+
+.cancel-panel textarea:focus {
+  border-color: var(--brand-300);
+  box-shadow: 0 0 0 4px rgb(20 184 166 / 12%);
+}
+
+.cancel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
 }
 
 .report-loading__message {

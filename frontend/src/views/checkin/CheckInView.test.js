@@ -44,9 +44,6 @@ function mockLoad(history = []) {
       return Promise.resolve({ data: { data: history } })
     }
 
-    if (url === '/check-in/officer-applications/me') {
-      return Promise.resolve({ data: { data: [] } })
-    }
 
     return Promise.reject(new Error(`Unexpected GET ${url}`))
   })
@@ -56,7 +53,7 @@ function officerPinia() {
   const pinia = createPinia()
   setActivePinia(pinia)
   const auth = useAuthStore()
-  auth.user = { id: 4, name: 'Petugas', roles: ['CHECK_IN_OFFICER'] }
+  auth.user = { id: 4, name: 'Staff', roles: ['STUDENT'], staff_events: [{ id: 15 }] }
   auth.initialized = true
 
   return pinia
@@ -65,6 +62,22 @@ function officerPinia() {
 describe('CheckInView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('renders the visible QR scanner area and preselects the Staff event', async () => {
+    mockLoad()
+    const { wrapper } = await mountRoute(
+      CheckInView,
+      '/check-in?event_id=3',
+      officerPinia(),
+    )
+
+    expect(wrapper.find('.scanner-shell').exists()).toBe(true)
+    expect(wrapper.find('.scanner-frame').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Arahkan QR tiket ke bingkai pemindaian')
+    expect(wrapper.find('#checkin-event').element.value).toBe('3')
+
+    wrapper.unmount()
   })
 
   it('requires a token before calling the check-in API', async () => {

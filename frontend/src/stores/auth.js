@@ -8,10 +8,13 @@ export const useAuthStore = defineStore('auth', {
     user: null,
     loading: false,
     initialized: false,
+    sessionExpired: false,
   }),
   getters: {
     isAuthenticated: (state) => state.user !== null,
     roles: (state) => state.user?.roles ?? [],
+    isCio: (state) => (state.user?.cio_organizations?.length ?? 0) > 0,
+    isStaff: (state) => (state.user?.staff_events?.length ?? 0) > 0,
     hasRole: (state) => (role) => state.user?.roles?.includes(role) ?? false,
     hasAnyRole: (state) => (roles) => roles.some((role) => state.user?.roles?.includes(role)),
   },
@@ -22,6 +25,7 @@ export const useAuthStore = defineStore('auth', {
       try {
         const { data } = await api.get('/auth/user')
         this.user = data.data
+        this.sessionExpired = false
       } catch (error) {
         if (error.response?.status !== 401) {
           console.error('Gagal memuat sesi pengguna.', error)
@@ -40,6 +44,7 @@ export const useAuthStore = defineStore('auth', {
       const { data } = await api.post('/auth/login', credentials)
       this.user = data.data
       this.initialized = true
+      this.sessionExpired = false
 
       return data.data
     },
@@ -51,16 +56,6 @@ export const useAuthStore = defineStore('auth', {
 
       // Registration does not authenticate the user. The account must verify
       // its email address with the OTP that was just sent.
-      return data
-    },
-
-    async registerOfficer(payload) {
-      await axios.get('/sanctum/csrf-cookie', { withCredentials: true })
-
-      const { data } = await api.post('/auth/register/officer', payload)
-
-      // Officer registration only creates a pending application. No role is
-      // granted until a super admin approves it.
       return data
     },
 
@@ -82,15 +77,37 @@ export const useAuthStore = defineStore('auth', {
 
     async logout() {
       try {
-        await api.post('/auth/logout')
+        // Logout owns its own redirect (always home), so a 401 here must not
+        // also trigger the global expired-session redirect.
+        await api.post('/auth/logout', undefined, { skipAuthRedirect: true })
       } finally {
         this.user = null
         this.initialized = true
+        this.sessionExpired = false
       }
+    },
+
+    handleSessionExpired() {
+      if (this.user === null) {
+        return false
+      }
+
+      this.user = null
+      this.initialized = true
+      this.sessionExpired = true
+
+      return true
+    },
+
+    async updateProfile(payload) {
+      const { data } = await api.put('/profile', payload)
+      this.user = data.data
+      return data.data
     },
 
     clear() {
       this.user = null
+      this.sessionExpired = false
     },
   },
 })

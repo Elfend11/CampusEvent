@@ -10,6 +10,24 @@ Branch: `docs/architecture-amendment`
 - Arah desain dipertahankan: teal CampusEvent, hirarki dan kepadatan sesuai konteks, tanpa statistik rekaan atau redesign template. Perubahan hanya pada masalah yang terbukti saat verifikasi.
 - Commit terakhir saat tindak lanjut engineering adalah `de07f6e` (2026-12-02). Tindak lanjut dependency/CI/deployment dicatat terpisah di `docs/PORTFOLIO.md` dan `docs/DEPLOYMENT.md`; tidak ada perubahan UI pada sesi tersebut.
 
+## Sinkronisasi navigasi final
+
+Checkpoint UI/UX ini dipertahankan sebagai bukti historis. Setelah revisi
+navigasi berikutnya, aplikasi menggunakan satu `AppLayout`/`AppNavbar` dan konteks
+aktif berdasarkan auth dan assignment:
+
+- User/Mahasiswa biasa: Beranda, Jelajahi Event, Dashboard, Tiket; link `Undangan Staff`
+  tersedia di account menu.
+- Staff aktif: Beranda, Organisasi, Undangan Staff, Lihat Situs, profil akun.
+- CIO: Dashboard, Organisasi, Transfer CIO, Lihat Situs; link `Undangan Staff` tersedia di account
+  menu, termasuk jika akun juga Staff.
+- Admin: Dashboard, Manajemen Organisasi, Review Transfer CIO, Profil Admin, Lihat Situs.
+
+Menu Undangan Staff tidak ditampilkan sebagai menu dashboard mahasiswa umum. Untuk kandidat
+undangan, entry point berada di account menu atau primary navigation Staff. Role dan assignment
+Staff tetap diverifikasi backend. Akses ke halaman operasional Staff tetap memerlukan assignment
+`ACCEPTED` yang valid dan guard fail-closed.
+
 ## Status fase UI/UX
 
 | Area | Status | Bukti dan catatan |
@@ -21,7 +39,7 @@ Branch: `docs/architecture-amendment`
 | Event discovery dan detail event | Selesai | Filter/kategori, pencarian, serta state pendaftaran terbuka/tertutup diperiksa. Registrasi tertutup untuk pengunjung anonim kini menampilkan `Pendaftaran sudah ditutup.` alih-alih CTA login yang menyesatkan. |
 | Registrasi dan pembayaran simulasi | Selesai | State pending, lunas, dan gagal diperiksa dengan data sementara. Notifikasi gagal yang sebelumnya memakai gaya sukses dihapus; status kartu dan catatan pembayaran sudah menjadi umpan balik yang jelas. |
 | Tiket digital dan registrasi saya | Selesai | Daftar tiket, detail tiket dengan QR/token, filter status, dan daftar registrasi berisi data diperiksa pada desktop dan mobile. |
-| Check-in dan akses role | Selesai | Menu/route `CHECK_IN_OFFICER` dan `SUPER_ADMIN` selaras middleware; SUPER_ADMIN boleh melewati penugasan event. Token tidak valid menampilkan `Check-in gagal` / `Tiket tidak ditemukan.` |
+| Check-in dan akses role | Selesai secara historis | Route legacy `CHECK_IN_OFFICER` dinonaktifkan dari UI. Staff target menggunakan `event_officers + invitation ACCEPTED`; Admin platform tidak menerima hak check-in otomatis. Scanner aktif ditautkan ke workspace Staff dan pemindaian disimpan oleh backend. |
 | Manajemen event | Selesai | Pagination `ManageEventsView.vue` kini mengambil seluruh halaman API (batas 50 halaman); event ke-21 tidak lagi diam-diam hilang dari daftar. |
 | Organisasi dan laporan | Selesai | `OrganizationDetailView.vue` memakai istilah Indonesia konsisten: status `Aktif|Tidak aktif`, peran `Anggota|Admin`, label `Peran`. Laporan dan total `Rp 0` diperiksa. |
 | Booking oleh admin | Selesai sesuai role yang ada | Hanya role `STUDENT` yang dapat POST registrasi; akun multi-role `SUPER_ADMIN` + `STUDENT` tetap dapat. Keputusan ini konsisten dengan `docs/REQUIREMENTS.md` §3.4/FR-24, `docs/prompt.md` #17, `DatabaseSeeder`, middleware `role:STUDENT`, dan tes. Logika izin/backend tidak diubah lebih lanjut. |
@@ -56,6 +74,76 @@ Checkpoint 003 menjalankan ulang seluruh runner proses-level pada database semen
 - Harness `tests/Concurrency/support/concurrency.php` diperbaiki agar melaporkan worker yang keluar sebelum barrier dan selalu membersihkan worker/gate; kegagalan barrier intermiten tidak lagi meninggalkan proses yatim. Assertion runner tidak diubah.
 - Database development `campusevent` tidak berubah (6 user, 22 event, 1 registrasi, 1 payment, 1 ticket, 0 attendance) dan tidak ada database/gate/proses sementara yang tersisa.
 - Bukti lokal lengkap dan status CI ada di `docs/PORTFOLIO.md` §13. CI untuk perubahan checkpoint ini belum berjalan karena belum di-push; CI `b4e0736` (run `47331516237`/`47331749968`) tetap yang terverifikasi.
+
+## Pembaruan Stage 2 (2026-12-13)
+
+Validasi fungsional/integrasi Stage 2 menemukan dan memperbaiki empat masalah UI yang
+terbukti, tanpa mengubah kontrak API, skema, atau aturan bisnis:
+
+- `EventDetailView.vue`: kegagalan memuat status pendaftaran tidak lagi senyap; muncul alert
+  “Status pendaftaran tidak termuat” dengan pesan API.
+- `OrganizationDetailView.vue`: baris “Email CIO” kosong dihapus karena resource hanya
+  mengekspos id dan nama CIO.
+- `ReportView.vue`: tautan kembali sadar role. Staff kembali ke `staff-organizations`, CIO
+  tetap ke `manage-events`, sehingga Staff tidak diarahkan ke route CIO-only.
+- `OrganizationsView.vue`: daftar organisasi kini menampilkan nama CIO (bukan “CIO -”)
+  setelah `OrganizationController::index` memuat relasi `cio:id,name`.
+
+Status UI/UX: **SELESAI DENGAN CATATAN**. Pemeriksaan visual ulang pada browser dan viewport
+360/390/768/1366/1440 px **belum dijalankan** pada sesi ini; bukti visual 2026-12-02 tetap
+historis. Manual UAT kamera/QR dan console browser masih diperlukan. Rincian lengkap ada di
+[`stage-2-validation.md`](./stage-2-validation.md).
+
+Verifikasi 2026-12-13: backend **242 passed (1407 assertions)**, frontend **18 file /
+109 test**, build **418 modul**, Pint lulus, `git diff --check` bersih (hanya peringatan
+LF→CRLF).
+
+## Pembaruan Stage 2.1 (2026-12-13)
+
+Remediasi fungsional Stage 2.1 menambahkan dan memverifikasi perubahan UI berikut:
+
+- `ReportView.vue`: kontrol pembatalan untuk CIO dengan panel konfirmasi, alasan wajib, state
+  loading, serta feedback sukses dan gagal. Kontrol tidak ditampilkan untuk Staff atau User dan
+  tidak ditawarkan untuk registrasi terminal.
+- `AppNavbar.vue`: link `Undangan Staff` pada account menu untuk User/CIO yang belum menjadi
+  Staff, termasuk CIO yang juga Staff; Staff aktif tetap memakai primary navigation.
+- `AppNavbar.vue` dan `router/index.js`: route `/admin/cio-transfers` aktif sebagai halaman
+  `AdminCioTransfersView` dan menu Admin `Review Transfer CIO`.
+- `LoginView.vue`: notice `Sesi Anda berakhir` saat redirect 401 membawa `expired=1`.
+- `auth.js` dan `services/api.js`: sesi kedaluwarsa ditangani global tanpa notifikasi duplikat;
+  logout tetap kembali ke beranda.
+
+Status UI/UX Stage 2.1: **FUNCTIONAL UI COMPLETE, MANUAL VISUAL UAT NOT TESTED**. Bukti otomatis:
+**127 frontend tests di 20 file**, backend **250 passed (1472 assertions)**, build **421 modul**,
+Pint lulus, dan `git diff --check` bersih. Pemeriksaan browser, console/network, kamera/QR, dan
+viewport 360/390/768/1366/1440 px tetap memerlukan sesi manual. Rincian acceptance ada di
+[`stage-2-acceptance.md`](./stage-2-acceptance.md).
+
+## UAT browser Stage 2.2 (2026-12-13)
+
+Manual UAT parsial dilakukan melalui VS Code integrated Chromium pada environment lokal. Admin,
+User, dan CIO berhasil login dan menjalankan alur baca yang aman. Pencarian/filter event,
+intended redirect, batas akses lintas organisasi, daftar tiket/registrasi pribadi, form
+pembatalan dengan validasi alasan, menu mobile, dan viewport 360/390/768/1366/1440 px diperiksa
+langsung. Tidak ada data event atau registrasi yang diubah. Migrasi histori registrasi diterapkan
+ke database lokal setelah preflight; jumlah record pengguna, event, registrasi, pembayaran, dan
+tiket tetap sama.
+
+Stage 2.2 belum diterima: akun Staff yang sudah memiliki assignment `ACCEPTED` tidak memiliki
+kredensial uji yang tersedia; lifecycle pembatalan sukses memerlukan fixture terisolasi karena
+audit pembatalan bersifat append-only; kamera/QR fisik belum dapat diuji. Tidak ada defect UI yang
+diperbaiki. Rincian skenario, hasil aktual, console/network, dan blocker ada di
+[`stage-2-manual-uat.md`](./stage-2-manual-uat.md). Checklist antislop global tetap belum lulus;
+bagian kontras, keyboard, full click-through, dan kamera belum diverifikasi.
+
+## Finalization update (2026-12-13)
+
+Profil kini menyediakan workflow perubahan email: email lama tetap aktif sampai OTP diverifikasi,
+dan UI menyediakan request, input kode, resend, error/feedback, serta kembali ke login setelah
+berhasil. Login menampilkan pesan bahwa pengguna perlu login ulang. Focused frontend tests pass;
+visual browser UAT untuk perubahan baru ini belum dijalankan. D-10 API tetap bergantung pada
+migration email-change yang masih Pending pada database operasional; tidak ada klaim bahwa fitur
+ini siap digunakan di lingkungan tersebut.
 
 ## Lanjutkan di OpenCode
 

@@ -7,16 +7,22 @@ use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class ProfileController extends Controller
 {
     public function show(Request $request): JsonResponse
     {
+        $user = $request->user()->load('roles', 'emailChangeCode');
+
         return response()->json([
-            'data' => new UserResource($request->user()->load('roles')),
+            'data' => new UserResource($user),
+            'email_change' => $user->pending_email === null ? null : [
+                'pending_email' => $user->pending_email,
+                'expires_at' => $user->emailChangeCode?->expires_at?->toIso8601String(),
+            ],
         ]);
     }
 
@@ -27,38 +33,51 @@ class ProfileController extends Controller
 
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'email' => [
-                'sometimes',
-                'required',
-                'string',
-                'email',
-                'max:255',
-                Rule::unique('users', 'email')->ignore($user->id),
-            ],
+            'email' => ['prohibited'],
             'current_password' => ['required_with:password', 'string'],
             'password' => ['sometimes', 'nullable', 'string', Password::defaults()],
         ]);
 
-        if (isset($validated['password'])) {
-            if (! Hash::check($validated['current_password'] ?? '', $user->password)) {
-                return response()->json([
-                    'message' => 'Password saat ini tidak sesuai.',
-                    'errors' => ['current_password' => ['Password saat ini tidak sesuai.']],
-                ], 422);
+        $passwordChanged = isset($validated['password']);
+
+        if ($passwordChanged && ! Hash::check($validated['current_password'] ?? '', $user->password)) {
+            return response()->json([
+                'message' => 'Password saat ini tidak sesuai.',
+                'errors' => ['current_password' => ['Password saat ini tidak sesuai.']],
+            ], 422);
+        }
+
+        DB::transaction(function () use ($request, $user, $validated, $passwordChanged): void {
+            if (isset($validated['name'])) {
+                $user->name = $validated['name'];
             }
 
-            $user->password = $validated['password'];
-        }
+            if ($passwordChanged) {
+                $user->password = $validated['password'];
+            }
 
-        if (isset($validated['name'])) {
-            $user->name = $validated['name'];
-        }
+            $user->save();
 
-        if (isset($validated['email'])) {
-            $user->email = $validated['email'];
-        }
+            if ($passwordChanged) {
+                $user->tokens()->delete();
 
-        $user->save();
+                if (config('session.driver') === 'database') {
+                    $sessions = DB::connection(config('session.connection'))
+                        ->table(config('session.table'))
+                        ->where('user_id', $user->id);
+
+                    if ($request->hasSession()) {
+                        $sessions->where('id', '!=', $request->session()->getId());
+                    }
+
+                    $sessions->delete();
+                }
+            }
+        });
+
+        if ($passwordChanged && $request->hasSession()) {
+            $request->session()->regenerate();
+        }
 
         return response()->json([
             'data' => new UserResource($user->load('roles')),

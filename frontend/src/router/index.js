@@ -43,22 +43,47 @@ const router = createRouter({
       meta: { guestOnly: true, layout: 'student' },
     },
     {
-      path: '/register/officer',
-      name: 'register-officer',
-      component: () => import('@/views/RegisterOfficerView.vue'),
-      meta: { guestOnly: true, layout: 'student' },
-    },
-    {
       path: '/verify-email',
       name: 'verify-email',
       component: () => import('@/views/VerifyEmailView.vue'),
       meta: { guestOnly: true, layout: 'student' },
     },
     {
+      path: '/register/officer',
+      redirect: { name: 'register-student' },
+    },
+    {
+      path: '/officer',
+      redirect: { name: 'dashboard' },
+    },
+    {
+      path: '/officer/reports/events/:id',
+      redirect: { name: 'dashboard' },
+    },
+    {
+      path: '/admin/check-in-officers',
+      redirect: { name: 'dashboard' },
+    },
+    {
       path: '/dashboard',
       name: 'dashboard',
-      component: () => import('@/views/DashboardView.vue'),
+      component: () => import('@/views/DashboardRouteView.vue'),
       meta: { requiresAuth: true, layout: 'student' },
+    },
+    {
+      path: '/staff/invitations',
+      name: 'staff-invitations',
+      component: () => import('@/views/staff/StaffInvitationsView.vue'),
+      // Pending invitees are not Staff yet, so this inbox only needs an
+      // authenticated account. Operational Staff pages verify accepted
+      // assignments separately.
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/staff/organizations',
+      name: 'staff-organizations',
+      component: () => import('@/views/staff/StaffOrganizationView.vue'),
+      meta: { requiresAuth: true, requiresStaff: true },
     },
     {
       path: '/profile',
@@ -67,16 +92,40 @@ const router = createRouter({
       meta: { requiresAuth: true, layout: 'student' },
     },
     {
+      path: '/organization-applications',
+      name: 'organization-applications',
+      component: () => import('@/views/organizations/OrganizationApplicationView.vue'),
+      meta: { requiresAuth: true, roles: ['STUDENT'], layout: 'student' },
+    },
+    {
+      path: '/admin/organization-applications',
+      name: 'admin-organization-applications',
+      redirect: { name: 'organizations', query: { tab: 'pending' } },
+      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+    },
+    {
+      path: '/cio-transfers',
+      name: 'cio-transfers',
+      component: () => import('@/views/organizations/CioTransfersView.vue'),
+      meta: { requiresAuth: true, layout: 'student' },
+    },
+    {
+      path: '/admin/cio-transfers',
+      name: 'admin-cio-transfers',
+      component: () => import('@/views/organizations/AdminCioTransfersView.vue'),
+      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+    },
+    {
       path: '/organizations',
       name: 'organizations',
       component: () => import('@/views/organizations/OrganizationsView.vue'),
-      meta: { requiresAuth: true, roles: ['SUPER_ADMIN', 'ORGANIZATION_ADMIN'] },
+      meta: { requiresAuth: true, requiresOrganizationAccess: true },
     },
     {
       path: '/organizations/:id',
       name: 'organization-detail',
       component: () => import('@/views/organizations/OrganizationDetailView.vue'),
-      meta: { requiresAuth: true, roles: ['SUPER_ADMIN', 'ORGANIZATION_ADMIN'] },
+      meta: { requiresAuth: true, requiresOrganizationAccess: true },
     },
     {
       path: '/events',
@@ -124,52 +173,57 @@ const router = createRouter({
       path: '/check-in',
       name: 'check-in',
       component: () => import('@/views/checkin/CheckInView.vue'),
-      meta: { requiresAuth: true, roles: ['CHECK_IN_OFFICER'], requiresActiveOfficer: true },
-    },
-    {
-      path: '/officer',
-      name: 'officer-dashboard',
-      component: () => import('@/views/OfficerDashboardView.vue'),
-      meta: { requiresAuth: true, roles: ['CHECK_IN_OFFICER'], layout: 'officer' },
-    },
-    {
-      path: '/admin/check-in-officers',
-      name: 'manage-check-in-officers',
-      component: () => import('@/views/checkin/CheckInOfficersView.vue'),
-      meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
+      meta: { requiresAuth: true, requiresStaff: true },
     },
     {
       path: '/manage/events',
       name: 'manage-events',
       component: () => import('@/views/events/ManageEventsView.vue'),
-      meta: { requiresAuth: true, roles: ['SUPER_ADMIN', 'ORGANIZATION_ADMIN'] },
+      meta: { requiresAuth: true, requiresCio: true },
     },
     {
       path: '/manage/events/new',
       name: 'event-create',
       component: () => import('@/views/events/EventFormView.vue'),
-      meta: { requiresAuth: true, roles: ['SUPER_ADMIN', 'ORGANIZATION_ADMIN'] },
+      meta: { requiresAuth: true, requiresCio: true },
     },
     {
       path: '/manage/events/:id/edit',
       name: 'event-edit',
       component: () => import('@/views/events/EventFormView.vue'),
-      meta: { requiresAuth: true, roles: ['SUPER_ADMIN', 'ORGANIZATION_ADMIN'] },
+      meta: { requiresAuth: true, requiresCio: true },
     },
     {
       path: '/reports/events/:id',
       name: 'event-report',
       component: () => import('@/views/reports/ReportView.vue'),
-      meta: { requiresAuth: true, roles: ['SUPER_ADMIN', 'ORGANIZATION_ADMIN'] },
-    },
-    {
-      path: '/officer/reports/events/:id',
-      name: 'officer-event-report',
-      component: () => import('@/views/reports/ReportView.vue'),
-      meta: { requiresAuth: true, roles: ['CHECK_IN_OFFICER'], layout: 'officer' },
+      meta: { requiresAuth: true, requiresCioOrStaff: true },
     },
   ],
 })
+
+async function loadAcceptedStaffEvents(auth) {
+  try {
+    const { data } = await api.get('/staff/events')
+    const events = data?.data ?? []
+    auth.user = {
+      ...auth.user,
+      staff_events: events,
+    }
+
+    return { events, status: 'ok' }
+  } catch (error) {
+    auth.user = {
+      ...auth.user,
+      staff_events: [],
+    }
+
+    return {
+      events: [],
+      status: error.response?.status === 401 ? 'unauthenticated' : 'error',
+    }
+  }
+}
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
@@ -182,41 +236,69 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
 
-  const isOfficerOnly =
-    auth.hasRole('CHECK_IN_OFFICER') &&
-    !auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN'])
+  const isAdmin = auth.hasRole('SUPER_ADMIN')
+  const isCio = auth.isCio
+
+  // Staff dashboard context is resolved from the accepted assignments already
+  // loaded with the authenticated user. Admin and CIO contexts never get sent
+  // to the Staff workspace. The target Staff route re-verifies the assignment.
+  if (!isAdmin && !isCio && auth.isStaff && to.name === 'dashboard') {
+    return { name: 'staff-organizations' }
+  }
+
+  if (auth.isStaff && !isCio && to.name === 'cio-transfers') {
+    return { name: 'staff-organizations' }
+  }
 
   if (to.meta.guestOnly && auth.isAuthenticated) {
-    return { name: isOfficerOnly ? 'officer-dashboard' : 'dashboard' }
+    return { name: 'dashboard' }
   }
 
   if (to.meta.roles && !to.meta.roles.some((role) => auth.roles.includes(role))) {
-    return { name: isOfficerOnly ? 'officer-dashboard' : 'dashboard' }
+    return { name: 'dashboard' }
   }
 
-  if (to.meta.requiresActiveOfficer) {
-    if (auth.hasAnyRole(['SUPER_ADMIN', 'ORGANIZATION_ADMIN'])) {
+  if (to.meta.requiresOrganizationAccess && !isAdmin && !isCio) {
+    return { name: 'dashboard' }
+  }
+
+  if (to.meta.requiresCio && !isCio) {
+    return { name: 'dashboard' }
+  }
+
+  // Operational Staff routes and Staff report access must be backed by at
+  // least one assignment that is still ACCEPTED on the server. Fail closed
+  // when the context cannot be refreshed instead of exposing a Staff page.
+  const needsStaffValidation = !isAdmin
+    && !isCio
+    && (to.meta.requiresStaff || to.meta.requiresCioOrStaff)
+
+  if (needsStaffValidation) {
+    const { events, status } = await loadAcceptedStaffEvents(auth)
+
+    if (status === 'unauthenticated') {
+      return { name: 'login', query: { redirect: to.fullPath } }
+    }
+
+    if (status !== 'ok' || events.length === 0) {
       return { name: 'dashboard' }
     }
 
-    try {
-      await api.get('/check-in/events')
-    } catch (error) {
-      if (error.response?.status === 401) {
-        return { name: 'login', query: { redirect: to.fullPath } }
-      }
+    if (to.meta.requiresCioOrStaff) {
+      const eventIds = events.map((event) => String(event.id))
 
-      if (error.response?.status === 403) {
-        return { name: 'officer-dashboard' }
+      if (!eventIds.includes(String(to.params.id))) {
+        return { name: 'dashboard' }
       }
-
-      throw error
     }
   }
 
-  // Check-in officers use their own portal instead of the student dashboard.
-  if (isOfficerOnly && to.name === 'dashboard') {
-    return { name: 'officer-dashboard' }
+  if (to.meta.requiresStaff && (isAdmin || isCio || !auth.isStaff)) {
+    return { name: 'dashboard' }
+  }
+
+  if (to.meta.requiresCioOrStaff && !isCio && !auth.isStaff) {
+    return { name: 'dashboard' }
   }
 
   return true

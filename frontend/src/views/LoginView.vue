@@ -15,22 +15,21 @@ const email = ref('')
 const password = ref('')
 const error = ref(null)
 const notice = ref(
-  route.query.verified === '1'
-    ? route.query.type === 'officer'
-      ? 'Email berhasil diverifikasi. Pendaftaran Check-in Officer Anda menunggu verifikasi admin platform.'
-      : 'Email berhasil diverifikasi. Silakan login.'
-    : null,
+  route.query.email_changed === '1'
+    ? 'Email berhasil diperbarui. Silakan masuk kembali.'
+    : route.query.expired === '1'
+    ? 'Sesi Anda berakhir. Silakan masuk kembali untuk melanjutkan.'
+    : route.query.verified === '1'
+      ? route.query.type === 'officer'
+        ? 'Email berhasil diverifikasi. Pendaftaran Check-in Officer Anda menunggu verifikasi admin platform.'
+        : 'Email berhasil diverifikasi. Silakan login.'
+      : null,
 )
 const unverifiedEmail = ref(null)
 const submitting = ref(false)
 
 function defaultRoute(user) {
-  const roles = user?.roles ?? []
-  const officerOnly =
-    roles.includes('CHECK_IN_OFFICER') &&
-    !roles.some((role) => ['SUPER_ADMIN', 'ORGANIZATION_ADMIN'].includes(role))
-
-  return officerOnly ? '/officer' : '/dashboard'
+  return '/dashboard'
 }
 
 async function submit() {
@@ -129,7 +128,6 @@ async function submit() {
         Belum punya akun?
         <RouterLink :to="{ name: 'register-student' }">Daftar sebagai Mahasiswa</RouterLink>
         <span aria-hidden="true"> · </span>
-        <RouterLink :to="{ name: 'register-officer' }">Daftar sebagai Check-in Officer</RouterLink>
       </p>
     </div>
   </section>

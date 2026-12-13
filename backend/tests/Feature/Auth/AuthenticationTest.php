@@ -6,6 +6,7 @@ use App\Enums\CheckInOfficerApplicationStatus;
 use App\Enums\UserRole;
 use App\Mail\EmailVerificationCode;
 use App\Models\CheckInOfficerApplication;
+use App\Models\Event;
 use App\Models\Organization;
 use App\Models\OrganizationCheckInOfficer;
 use App\Models\User;
@@ -298,7 +299,7 @@ class AuthenticationTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'petugas.kedua@example.test']);
     }
 
-    public function test_pending_officer_cannot_login_until_approved(): void
+    public function test_pending_legacy_officer_application_does_not_block_user_login_or_grant_staff_access(): void
     {
         $organization = Organization::factory()->create();
         $user = User::factory()->create([
@@ -310,6 +311,7 @@ class AuthenticationTest extends TestCase
             'user_id' => $user->id,
             'status' => CheckInOfficerApplicationStatus::PENDING,
         ]);
+        $event = Event::factory()->create(['organization_id' => $organization->id]);
 
         $response = $this->postJson('/api/v1/auth/login', [
             'email' => 'petugas.pending@example.test',
@@ -317,53 +319,35 @@ class AuthenticationTest extends TestCase
         ]);
 
         $response
-            ->assertStatus(403)
-            ->assertJsonPath('code', 'CIO_PENDING')
-            ->assertJsonPath('data.application_status', 'PENDING')
-            ->assertJsonPath('data.organization.id', $organization->id);
+            ->assertOk()
+            ->assertJsonPath('data.roles', [])
+            ->assertJsonPath('data.staff_events', []);
+        $this->assertAuthenticatedAs($user);
 
-        $this->assertGuest();
-
-        $user->roles()->create(['role' => UserRole::CHECK_IN_OFFICER->value]);
-
-        $this->postJson('/api/v1/auth/login', [
-            'email' => 'petugas.pending@example.test',
-            'password' => 'password',
-        ])
-            ->assertStatus(403)
-            ->assertJsonPath('code', 'CIO_PENDING');
-
-        $this->assertGuest();
-
-        $this->actingAs($user)
-            ->getJson('/api/v1/officer/dashboard')
-            ->assertForbidden();
-
-        $this->actingAs($user)
-            ->getJson('/api/v1/check-in/history')
-            ->assertForbidden();
+        $this->getJson('/api/v1/staff/events')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/check-in/events')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+        $this->postJson('/api/v1/check-in/validate', [
+            'token' => 'not-a-token',
+            'event_id' => $event->id,
+        ])->assertForbidden();
 
         $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
 
         $this->actingAs($admin)
             ->postJson("/api/v1/check-in/officer-applications/{$application->id}/approve")
-            ->assertOk()
-            ->assertJsonPath('data.status', 'APPROVED');
+            ->assertNotFound();
 
-        $this->postJson('/api/v1/auth/login', [
-            'email' => 'petugas.pending@example.test',
-            'password' => 'password',
-        ])
-            ->assertOk()
-            ->assertJsonPath('data.roles', ['CHECK_IN_OFFICER']);
-
-        $this->actingAs($user)
-            ->getJson('/api/v1/officer/dashboard')
-            ->assertOk()
-            ->assertJsonPath('data.status', 'APPROVED');
+        $this->assertDatabaseHas('check_in_officer_applications', [
+            'id' => $application->id,
+            'status' => CheckInOfficerApplicationStatus::PENDING->value,
+        ]);
     }
 
-    public function test_rejected_officer_cannot_login(): void
+    public function test_rejected_legacy_officer_application_does_not_block_user_login(): void
     {
         $organization = Organization::factory()->create();
         $user = User::factory()->create([
@@ -375,19 +359,17 @@ class AuthenticationTest extends TestCase
             'user_id' => $user->id,
             'status' => CheckInOfficerApplicationStatus::REJECTED,
         ]);
-        $user->roles()->create(['role' => UserRole::CHECK_IN_OFFICER->value]);
-
         $this->postJson('/api/v1/auth/login', [
             'email' => 'petugas.rejected@example.test',
             'password' => 'password',
         ])
-            ->assertStatus(403)
-            ->assertJsonPath('code', 'CIO_REJECTED');
+            ->assertOk()
+            ->assertJsonPath('data.staff_events', []);
 
-        $this->assertGuest();
+        $this->assertAuthenticatedAs($user);
     }
 
-    public function test_disabled_officer_cannot_login(): void
+    public function test_disabled_legacy_officer_application_does_not_block_user_login(): void
     {
         $organization = Organization::factory()->create();
         $user = User::factory()->create([
@@ -404,10 +386,10 @@ class AuthenticationTest extends TestCase
             'email' => 'petugas.disabled@example.test',
             'password' => 'password',
         ])
-            ->assertStatus(403)
-            ->assertJsonPath('code', 'CIO_DISABLED');
+            ->assertOk()
+            ->assertJsonPath('data.staff_events', []);
 
-        $this->assertGuest();
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_disabled_officer_with_role_can_view_history_but_cannot_scan(): void
@@ -422,6 +404,7 @@ class AuthenticationTest extends TestCase
             'user_id' => $user->id,
             'status' => CheckInOfficerApplicationStatus::DISABLED,
         ]);
+        $event = Event::factory()->create(['organization_id' => $organization->id]);
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'petugas.disabled.with-role@example.test',
@@ -430,12 +413,16 @@ class AuthenticationTest extends TestCase
 
         $this->assertAuthenticatedAs($user);
 
-        $this->getJson('/api/v1/officer/dashboard')
+        $this->getJson('/api/v1/staff/dashboard')
             ->assertOk()
-            ->assertJsonPath('data.active', false);
+            ->assertJsonPath('data.assigned_events_count', 0);
 
         $this->getJson('/api/v1/check-in/history')->assertOk();
-        $this->getJson('/api/v1/check-in/events')->assertForbidden();
+        $this->getJson('/api/v1/check-in/events')->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson('/api/v1/check-in/validate', [
+            'token' => 'not-a-token',
+            'event_id' => $event->id,
+        ])->assertForbidden();
     }
 
     public function test_student_with_officer_application_can_still_login(): void

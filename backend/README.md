@@ -83,9 +83,9 @@ php artisan migrate
 php artisan db:seed
 ```
 
-The seeder creates or updates exactly one `SUPER_ADMIN` account from these local
-environment values. It does not create demo students, organization admins, or
-check-in officers.
+The database seeder creates or updates the environment-based `SUPER_ADMIN`
+account and runs `DemoAccountsSeeder` for the explicitly named development
+accounts. Demo accounts are not a production provisioning mechanism.
 
 ```dotenv
 SEED_SUPER_ADMIN_NAME="Super Admin CampusEvent"
@@ -155,6 +155,7 @@ php tests/Concurrency/run_payment.php
 php tests/Concurrency/run_checkin.php
 php tests/Concurrency/run_expiry.php
 php tests/Concurrency/run_capacity.php
+php tests/Concurrency/run_overselling.php
 ```
 
 Each runner creates a unique temporary database
@@ -163,6 +164,12 @@ through a file barrier, and drops only the database it created. It refuses
 non-`campusevent_test_*` names and non-loopback hosts (except the `mysql` CI
 service alias), requires `APP_ENV` to be `local`, `testing`, or `ci`, and never
 runs `DROP DATABASE IF EXISTS`. The development database is not modified.
+
+`run_overselling.php` is the exact presentation case: it seeds an isolated event
+with capacity 100 and 95 confirmed registrations, then releases 100 distinct
+worker processes against the remaining five tickets. It persists per-request
+results under `storage/app/concurrency/`; see
+[`../docs/demo/OVERSelling-TEST-REPORT.md`](../docs/demo/OVERSelling-TEST-REPORT.md).
 
 See [`../docs/HARD_PROBLEM.md`](../docs/HARD_PROBLEM.md) for the diagnostic and
 recorded evidence. These are separate from the PHPUnit suite and are not run by

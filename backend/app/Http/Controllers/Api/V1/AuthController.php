@@ -143,12 +143,6 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $applicationGate = $this->officerApplicationGate($user);
-
-        if ($applicationGate !== null) {
-            return response()->json($applicationGate, 403);
-        }
-
         Auth::guard('web')->login($user);
 
         if ($request->hasSession()) {
@@ -156,125 +150,22 @@ class AuthController extends Controller
         }
 
         return response()->json([
-            'data' => new UserResource($user->load('roles')),
+            'data' => new UserResource($user->load([
+                'roles',
+                'cioOrganizations:id,name,status,cio_user_id',
+                'staffEvents.organization:id,name',
+            ])),
         ]);
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private function officerApplicationGate(User $user): ?array
-    {
-        if ($user->hasAnyRole([UserRole::SUPER_ADMIN, UserRole::ORGANIZATION_ADMIN])) {
-            return null;
-        }
-
-        $hasOfficerRole = $user->hasRole(UserRole::CHECK_IN_OFFICER);
-        $hasApprovedAssignment = $user->checkInOfficerOrganizations()
-            ->whereHas('application', fn ($query) => $query->where(
-                'status',
-                CheckInOfficerApplicationStatus::APPROVED->value,
-            ))
-            ->exists();
-
-        if ($hasOfficerRole && $hasApprovedAssignment) {
-            return null;
-        }
-
-        if ($user->hasRole(UserRole::STUDENT) && ! $hasOfficerRole) {
-            return null;
-        }
-
-        $application = $user->checkInOfficerApplications()
-            ->with('organization:id,name')
-            ->latest('id')
-            ->first();
-
-        if ($application === null) {
-            if ($hasOfficerRole) {
-                return $this->officerApplicationBlock(
-                    'CIO_DISABLED',
-                    'Akun petugas check-in belum memiliki persetujuan aktif.',
-                    null,
-                );
-            }
-
-            return null;
-        }
-
-        if ($application->status === CheckInOfficerApplicationStatus::APPROVED) {
-            return $this->officerApplicationBlock(
-                'CIO_DISABLED',
-                'Akun petugas check-in belum memiliki persetujuan aktif.',
-                $application,
-            );
-        }
-
-        if (
-            $application->status === CheckInOfficerApplicationStatus::DISABLED &&
-            $hasOfficerRole
-        ) {
-            return null;
-        }
-
-        $messages = [
-            CheckInOfficerApplicationStatus::PENDING->value => [
-                'code' => 'CIO_PENDING',
-                'message' => 'Pendaftaran petugas check-in Anda masih menunggu verifikasi admin platform.',
-            ],
-            CheckInOfficerApplicationStatus::REJECTED->value => [
-                'code' => 'CIO_REJECTED',
-                'message' => 'Pendaftaran petugas check-in Anda ditolak. Hubungi admin platform untuk informasi lebih lanjut.',
-            ],
-            CheckInOfficerApplicationStatus::DISABLED->value => [
-                'code' => 'CIO_DISABLED',
-                'message' => 'Akses petugas check-in Anda telah dinonaktifkan.',
-            ],
-        ];
-
-        $blocked = $messages[$application->status->value] ?? null;
-
-        if ($blocked === null) {
-            return null;
-        }
-
-        return $this->officerApplicationBlock(
-            $blocked['code'],
-            $blocked['message'],
-            $application,
-        );
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function officerApplicationBlock(
-        string $code,
-        string $message,
-        ?CheckInOfficerApplication $application,
-    ): array {
-        return [
-            'message' => $message,
-            'code' => $code,
-            'errors' => [
-                'email' => [$message],
-            ],
-            'data' => [
-                'application_status' => $application?->status->value,
-                'organization' => $application?->organization !== null
-                    ? [
-                        'id' => $application->organization->id,
-                        'name' => $application->organization->name,
-                    ]
-                    : null,
-            ],
-        ];
     }
 
     public function me(Request $request): JsonResponse
     {
         return response()->json([
-            'data' => new UserResource($request->user()->load('roles')),
+            'data' => new UserResource($request->user()->load([
+                'roles',
+                'cioOrganizations:id,name,status,cio_user_id',
+                'staffEvents.organization:id,name',
+            ])),
         ]);
     }
 

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\CheckInOfficerApplicationStatus;
 use App\Enums\EventStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\RegistrationStatus;
@@ -10,8 +9,6 @@ use App\Enums\TicketStatus;
 use App\Enums\UserRole;
 use App\Models\Attendance;
 use App\Models\Event;
-use App\Models\Organization;
-use App\Models\OrganizationCheckInOfficer;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +25,16 @@ class CheckInService
     public function checkIn(User $officer, string $token, ?int $eventId = null): array
     {
         return DB::transaction(function () use ($officer, $token, $eventId) {
+            $event = $eventId === null ? null : Event::query()->find($eventId);
+
+            if ($event === null) {
+                return ['ticket' => null, 'error' => 'Event tidak ditemukan.', 'status' => 404];
+            }
+
+            if (! $this->canCheckInEvent($officer, $event, true)) {
+                return ['ticket' => null, 'error' => 'Anda tidak ditugaskan pada event ini.', 'status' => 403];
+            }
+
             /** @var Ticket|null $ticket */
             $ticket = Ticket::query()
                 ->where('token_hash', $this->tickets->hashToken($token))
@@ -81,6 +88,16 @@ class CheckInService
      */
     public function validateToken(User $officer, string $token, ?int $eventId = null): array
     {
+        $event = $eventId === null ? null : Event::query()->find($eventId);
+
+        if ($event === null) {
+            return ['ticket' => null, 'error' => 'Event tidak ditemukan.', 'status' => 404];
+        }
+
+        if (! $this->canCheckInEvent($officer, $event)) {
+            return ['ticket' => null, 'error' => 'Anda tidak ditugaskan pada event ini.', 'status' => 403];
+        }
+
         $ticket = $this->tickets->findByToken($token);
 
         if ($ticket === null) {
@@ -102,25 +119,21 @@ class CheckInService
 
     public function canCheckInEvent(User $officer, Event $event, bool $lockAssignment = false): bool
     {
-        if (
-            ! $officer->hasRole(UserRole::CHECK_IN_OFFICER)
-            || $officer->hasAnyRole([UserRole::SUPER_ADMIN, UserRole::ORGANIZATION_ADMIN])
-        ) {
+        if ($officer->hasRole(UserRole::SUPER_ADMIN)) {
             return false;
         }
 
-        $assignment = OrganizationCheckInOfficer::query()
-            ->where('organization_id', $event->organization_id)
-            ->where('user_id', $officer->id);
+        $assignment = $event->eventOfficers()
+            ->where('user_id', $officer->id)
+            ->acceptedAndCurrent();
 
         if ($lockAssignment) {
             $assignment->lockForUpdate();
         }
 
-        $activeAssignment = $assignment->with('application')->first();
-
-        return $event->eventOfficers()->where('user_id', $officer->id)->exists()
-            && $activeAssignment?->application?->status === CheckInOfficerApplicationStatus::APPROVED;
+        return $lockAssignment
+            ? $assignment->first() !== null
+            : $assignment->exists();
     }
 
     public function isEventOpen(Event $event): bool
@@ -128,7 +141,6 @@ class CheckInService
         $event->loadMissing('organization');
 
         return in_array($event->status, [EventStatus::PUBLISHED, EventStatus::CLOSED], true)
-            && $event->organization?->status === Organization::STATUS_ACTIVE
             && $event->event_start !== null
             && $event->event_end !== null
             && $event->event_start->lessThanOrEqualTo(now('Asia/Makassar'))

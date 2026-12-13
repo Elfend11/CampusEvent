@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\UserRoleAssignment;
 use App\Services\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Mockery\MockInterface;
 use RuntimeException;
 use Tests\TestCase;
@@ -241,7 +242,7 @@ class PaymentTest extends TestCase
         $this->assertSame(1, Event::find($registration['event']['id'])->reserved_count);
     }
 
-    public function test_super_admin_can_view_payment_but_cannot_simulate_it(): void
+    public function test_platform_admin_cannot_view_or_simulate_payment(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);
         $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
@@ -250,7 +251,7 @@ class PaymentTest extends TestCase
 
         $this->actingAs($admin)
             ->getJson("/api/v1/payments/{$paymentId}")
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingAs($admin)
             ->postJson("/api/v1/payments/{$paymentId}/simulate", ['success' => true])
@@ -263,7 +264,7 @@ class PaymentTest extends TestCase
         [, , $registration] = $this->reserve($student);
         $paymentId = $registration['payment']['id'];
 
-        \Illuminate\Support\Facades\Auth::forgetGuards();
+        Auth::forgetGuards();
 
         $this->getJson("/api/v1/payments/{$paymentId}")->assertUnauthorized();
         $this->postJson("/api/v1/payments/{$paymentId}/simulate")->assertUnauthorized();

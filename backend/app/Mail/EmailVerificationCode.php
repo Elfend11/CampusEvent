@@ -16,8 +16,7 @@ class EmailVerificationCode extends Mailable
     public function __construct(
         public readonly User $user,
         public readonly string $code,
-    ) {
-    }
+    ) {}
 
     public function envelope(): Envelope
     {

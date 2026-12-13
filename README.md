@@ -4,7 +4,7 @@ Integrated Campus Event & Ticketing Management System.
 
 - `backend/` — Laravel 12 REST API (PHP 8.2+, MySQL InnoDB, Sanctum cookie-based SPA auth)
 - `frontend/` — Vue.js 3 + Vite + Pinia + Axios
-- `docs/` — REQUIREMENTS, ARCHITECTURE, RULES, TASKS, HARD_PROBLEM, DEMO, PORTFOLIO, DEPLOYMENT
+- `docs/` — REQUIREMENTS, ARCHITECTURE, RULES, TASKS, HARD_PROBLEM, DEMO, PORTFOLIO, DEPLOYMENT, and the UAS demo package
 
 ## Requirements
 
@@ -72,9 +72,9 @@ SEED_SUPER_ADMIN_PASSWORD="your-local-admin-password"
 ```
 
 `SEED_SUPER_ADMIN_PASSWORD` must be configured only in `backend/.env` and must not
-be committed. The database seeder creates or updates exactly one idempotent
-`SUPER_ADMIN` account and does not create demo student, organization-admin, or
-check-in-officer accounts.
+be committed. These variables create or update exactly one idempotent
+`SUPER_ADMIN`. Separate fictional demo accounts are created only by the guarded
+demo seeder on a safe local demo database.
 
 Create the databases and set the credentials in `backend/.env`:
 
@@ -93,8 +93,12 @@ The backend port must match the Vite proxy in `frontend/vite.config.js`, which
 targets `http://localhost:8001`. If you prefer port 8000, change both the
 `artisan serve` command and the proxy target together.
 
-The seeder creates only one Super Admin account from `backend/.env`.
-The account is marked email-verified and can log in immediately.
+`DatabaseSeeder` creates the environment-based Super Admin and then runs
+`DemoAccountsSeeder`. Demo accounts are fictional and restricted to a local
+loopback `campusevent_demo*` database (or the isolated `campusevent_test*`
+database in tests). `DemoPresentationSeeder` adds the marked presentation
+scenarios only to that same safe target. These seeders are not production
+provisioning tools.
 
 Students can create their own account from the frontend registration page
 (`/register`), which calls `POST /api/v1/auth/register`. Registration does not
@@ -150,6 +154,7 @@ php tests/Concurrency/run_payment.php  # concurrent confirmations of one payment
 php tests/Concurrency/run_checkin.php  # concurrent scans of one QR token
 php tests/Concurrency/run_expiry.php   # concurrent reservation expiration
 php tests/Concurrency/run_capacity.php # concurrent registrations vs. capacity updates
+php tests/Concurrency/run_overselling.php # 95 already sold, then 100 requests for the last 5
 ```
 
 Each runner creates its own uniquely named temporary database
@@ -158,6 +163,13 @@ release all worker processes at once, and drops only the database it created. Th
 refuses non-`campusevent_test_*` names, refuses non-loopback hosts except the `mysql`
 CI service alias, requires `APP_ENV` to be `local`, `testing`, or `ci`, and never runs
 `DROP DATABASE IF EXISTS`. The development database is not modified. See `docs/HARD_PROBLEM.md` for the measured evidence.
+
+The runnable local UAS walkthrough, fictional accounts, test cases, measured
+results, and final demo acceptance are in
+[`docs/demo/DEMO-GUIDE.md`](docs/demo/DEMO-GUIDE.md). The exact 95-sold/100-request
+InnoDB result is in [`docs/demo/OVERSelling-TEST-REPORT.md`](docs/demo/OVERSelling-TEST-REPORT.md).
+These documents describe a local demo only; they are not production-readiness
+evidence.
 
 The backend PHPUnit suite uses the fixed `campusevent_test` database configured in
 `backend/phpunit.xml`. The database name and connection are set there; host, port,

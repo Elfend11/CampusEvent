@@ -24,12 +24,14 @@ concurrency_wait_for_start($workerId);
 
 $token = (string) ($argv[1] ?? '');
 $officerId = (int) ($argv[2] ?? 0);
+$eventId = (int) ($argv[3] ?? 0);
 $startedAt = microtime(true);
 
 try {
     $result = $app->make(CheckInService::class)->checkIn(
         User::findOrFail($officerId),
         $token,
+        $eventId ?: null,
     );
 
     concurrency_emit([

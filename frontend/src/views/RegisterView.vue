@@ -11,8 +11,8 @@ import AppButton from '@/components/ui/AppButton.vue'
         <p class="eyebrow">Akun kampus</p>
         <h1 id="register-title" class="auth-head__title">Daftar akun</h1>
         <p class="auth-head__lead">
-          Pilih jenis akun yang sesuai. Mahasiswa dapat mendaftar event, sedangkan Check-in
-          Officer membantu validasi tiket di lapangan setelah diverifikasi admin.
+          Daftar sebagai Mahasiswa untuk mendaftar event, menyimpan tiket, mengajukan organisasi,
+          atau menerima penugasan Staff pada event.
         </p>
       </header>
 
@@ -34,24 +34,6 @@ import AppButton from '@/components/ui/AppButton.vue'
           <AppButton :to="{ name: 'register-student' }" block>Daftar sebagai Mahasiswa</AppButton>
         </article>
 
-        <article class="register-option register-option--officer">
-          <span class="register-option__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3 4 6v6c0 4.4 3.4 7.6 8 9 4.6-1.4 8-4.6 8-9V6l-8-3Z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-          </span>
-          <div class="register-option__body">
-            <h2>Check-in Officer</h2>
-            <p>
-              Ajukan diri sebagai petugas validasi tiket untuk satu organisasi. Akun aktif
-              setelah disetujui admin platform.
-            </p>
-          </div>
-          <AppButton :to="{ name: 'register-officer' }" variant="secondary" block>
-            Daftar sebagai Check-in Officer
-          </AppButton>
-        </article>
       </div>
 
       <p class="auth-foot">

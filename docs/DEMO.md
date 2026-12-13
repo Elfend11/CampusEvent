@@ -29,9 +29,14 @@ Akun dan data:
 
 - Super Admin dibuat oleh `DatabaseSeeder` dari variabel `SEED_SUPER_ADMIN_*` di
   `backend/.env`.
+- `DemoAccountsSeeder` adalah seeder idempoten khusus development untuk akun Admin,
+  User, dan CIO demo. Seeder tidak boleh dipakai sebagai mekanisme provisioning
+  production.
 - Mahasiswa mendaftar sendiri di `/register` lalu memverifikasi OTP di `/verify-email`.
-- Petugas check-in mendaftar di `/register/officer`, lalu pengelola menyetujui
-  aplikasinya sebelum petugas dapat melakukan check-in.
+- Staff adalah User yang menerima undangan CIO untuk event tertentu. `event_officers`
+  dan invitation terkini harus berstatus `ACCEPTED` sebelum Staff dapat membuka
+  halaman check-in. `/register/officer` adalah jalur legacy dan tidak boleh
+  digunakan sebagai onboarding Staff baru.
 - Event demo dapat ditambahkan secara aditif dan idempoten bila database sudah memiliki
   organisasi aktif: `php artisan db:seed --class=DemoEventsSeeder`.
 
@@ -92,7 +97,8 @@ Hasil aktual: 10 proses expiry bersamaan, 5 reservasi kedaluwarsa, tepat 5 pelep
 
 ## 7. Skenario E — QR check-in sah dan tidak sah
 
-1. Masuk sebagai petugas yang sudah disetujui dan ditugaskan pada event, buka `/check-in`.
+1. Masuk sebagai Staff yang memiliki assignment dan undangan terkini berstatus
+   `ACCEPTED`, buka `/staff/organizations`, pilih event, lalu buka pemindai QR.
 2. Masukkan token tiket yang valid. Attendance tercatat satu kali dan tiket menjadi `USED`.
 3. Pindai token yang sama lagi: ditolak `409 Tiket sudah digunakan untuk check-in.`
 4. Coba token tidak valid: `404 Tiket tidak ditemukan.`
@@ -185,3 +191,25 @@ Ini mencakup alur end-to-end, rollback ACID, dan skenario 100/5.
 
 Bukti lokal ini bukan bukti CI. Status CI terverifikasi terakhir ada di
 `docs/PORTFOLIO.md` §12–§13 dan `docs/HARD_PROBLEM.md`.
+
+## 13. Paket UAS lokal (2026-12-13)
+
+Gunakan [`demo/DEMO-GUIDE.md`](demo/DEMO-GUIDE.md) untuk menyiapkan database
+lokal terisolasi, akun fiktif, dan server; [`demo/DEMO-SCRIPT.md`](demo/DEMO-SCRIPT.md)
+untuk alur presentasi; dan [`demo/DEMO-RESULTS.md`](demo/DEMO-RESULTS.md) untuk
+bukti yang benar-benar dijalankan pada 2026-12-13. Data lama di Bagian 12 tetap
+merupakan hasil historis pada 2026-12-05 dan bukan hasil terbaru.
+
+`DemoPresentationSeeder` membuat skenario event berjalan, hampir habis, dan
+terjual habis dengan service aplikasi. Target dibatasi ke MySQL loopback
+`campusevent_demo*` atau database test `campusevent_test*`; jangan gunakan
+database operasional `campusevent`, dan jangan menjalankan `migrate:fresh`,
+`db:wipe`, atau reset untuk menyiapkan demo.
+
+Pengujian konkurensi baru menjalankan kasus lebih ketat: kapasitas 100, 95
+terjual sebelum worker dilepas, lalu 100 permintaan serentak untuk lima tiket.
+Laporan dan 100 hasil permintaan tersimpan ada di
+[`demo/OVERSelling-TEST-REPORT.md`](demo/OVERSelling-TEST-REPORT.md).
+Acceptance lokal dan blocker eksternal dicatat di
+[`FINAL-DEMO-ACCEPTANCE.md`](FINAL-DEMO-ACCEPTANCE.md); ini tidak menyatakan
+staging atau production siap.

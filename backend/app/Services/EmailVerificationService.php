@@ -14,10 +14,15 @@ use Throwable;
 class EmailVerificationService
 {
     public const STATUS_VERIFIED = 'verified';
+
     public const STATUS_ALREADY_VERIFIED = 'already_verified';
+
     public const STATUS_INVALID = 'invalid';
+
     public const STATUS_EXPIRED = 'expired';
+
     public const STATUS_TOO_MANY_ATTEMPTS = 'too_many_attempts';
+
     public const STATUS_MISSING = 'missing';
 
     /**

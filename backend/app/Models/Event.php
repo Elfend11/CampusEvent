@@ -58,6 +58,11 @@ class Event extends Model
             ->withTimestamps();
     }
 
+    public function staffAssignments(): HasMany
+    {
+        return $this->hasMany(EventOfficer::class);
+    }
+
     public function eventOfficers(): HasMany
     {
         return $this->hasMany(EventOfficer::class);

@@ -2,14 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Enums\CheckInOfficerApplicationStatus;
 use App\Enums\EventStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CheckIn\CheckInRequest;
 use App\Http\Resources\CheckInTicketResource;
 use App\Models\Attendance;
 use App\Models\Event;
-use App\Models\Organization;
 use App\Services\CheckInService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,18 +47,12 @@ class CheckInController extends Controller
             ->with('organization:id,name')
             ->whereIn('status', [EventStatus::PUBLISHED->value, EventStatus::CLOSED->value])
             ->where('event_start', '<=', $now)
-            ->where('event_end', '>=', $now)
-            ->whereHas('organization', fn ($organizations) => $organizations
-                ->where('status', Organization::STATUS_ACTIVE));
+            ->where('event_end', '>=', $now);
 
         $query
-            ->whereHas('eventOfficers', fn ($officers) => $officers->where('user_id', $user->id))
-            ->whereHas('organization.checkInOfficer', fn ($officers) => $officers
+            ->whereHas('eventOfficers', fn ($officers) => $officers
                 ->where('user_id', $user->id)
-                ->whereHas('application', fn ($applications) => $applications->where(
-                    'status',
-                    CheckInOfficerApplicationStatus::APPROVED->value,
-                )));
+                ->acceptedAndCurrent());
 
         return response()->json([
             'data' => $query->orderBy('event_start')->get()->map(fn (Event $event) => [
@@ -81,6 +73,12 @@ class CheckInController extends Controller
                 'ticket.registration.user:id,name',
             ])
             ->where('officer_id', $request->user()->id)
+            ->whereHas(
+                'ticket.registration.event.eventOfficers',
+                fn ($assignments) => $assignments
+                    ->where('user_id', $request->user()->id)
+                    ->acceptedAndCurrent(),
+            )
             ->latest('checked_in_at')
             ->paginate(25);
 

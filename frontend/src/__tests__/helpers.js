@@ -4,12 +4,17 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 const linkTargets = [
   'events',
   'event-detail',
+  'event-report',
+  'check-in',
   'registrations',
   'tickets',
   'ticket-detail',
   'login',
   'dashboard',
   'payment',
+  'staff-invitations',
+  'staff-organizations',
+  'manage-events',
 ]
 
 export async function mountRoute(component, path, pinia) {

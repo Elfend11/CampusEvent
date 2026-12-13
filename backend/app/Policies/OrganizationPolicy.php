@@ -10,30 +10,32 @@ class OrganizationPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole([
-            UserRole::SUPER_ADMIN,
-            UserRole::ORGANIZATION_ADMIN,
-        ]);
+        return $this->isSuperAdmin($user) || $user->cioOrganizations()->exists();
     }
 
     public function view(User $user, Organization $organization): bool
     {
-        return $this->isSuperAdmin($user) || $this->isOrganizationAdminOf($user, $organization);
+        return $this->isSuperAdmin($user) || $this->isCioOf($user, $organization);
     }
 
     public function create(User $user): bool
     {
-        return $this->isSuperAdmin($user);
+        return false;
     }
 
     public function update(User $user, Organization $organization): bool
     {
-        return $this->isSuperAdmin($user) || $this->isOrganizationAdminOf($user, $organization);
+        return $this->isCioOf($user, $organization);
+    }
+
+    public function changeStatus(User $user, Organization $organization): bool
+    {
+        return $this->isSuperAdmin($user);
     }
 
     public function manageMembers(User $user, Organization $organization): bool
     {
-        return $this->isSuperAdmin($user) || $this->isOrganizationAdminOf($user, $organization);
+        return $this->isCioOf($user, $organization);
     }
 
     private function isSuperAdmin(User $user): bool
@@ -41,14 +43,12 @@ class OrganizationPolicy
         return $user->hasRole(UserRole::SUPER_ADMIN);
     }
 
-    private function isOrganizationAdminOf(User $user, Organization $organization): bool
+    private function isCioOf(User $user, Organization $organization): bool
     {
-        if (! $user->hasRole(UserRole::ORGANIZATION_ADMIN)) {
+        if ($this->isSuperAdmin($user)) {
             return false;
         }
 
-        return $organization->members()
-            ->where('user_id', $user->id)
-            ->exists();
+        return $organization->cio_user_id === $user->id;
     }
 }

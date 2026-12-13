@@ -1,6 +1,7 @@
 <script setup>
 import { BrowserQRCodeReader } from '@zxing/browser'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import AppAlert from '@/components/ui/AppAlert.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
@@ -9,10 +10,17 @@ import api from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/format'
 
+const props = defineProps({
+  initialEventId: {
+    type: [Number, String],
+    default: null,
+  },
+})
+
 const auth = useAuthStore()
+const route = useRoute()
 const events = ref([])
 const history = ref([])
-const officerApplications = ref([])
 const selectedEventId = ref('')
 const currentTime = ref(Date.now())
 const token = ref('')
@@ -23,6 +31,7 @@ const pageError = ref(null)
 const historyError = ref(null)
 const cameraError = ref(null)
 const cameraActive = ref(false)
+const cameraInitializing = ref(false)
 const result = ref(null)
 const tokenField = ref(null)
 const video = ref(null)
@@ -49,14 +58,12 @@ const hasResult = computed(() => Boolean(result.value))
 const activeEvents = computed(() => events.value.filter(
   (event) => Date.parse(event.event_end) >= currentTime.value,
 ))
-const latestOfficerApplication = computed(() => officerApplications.value[0] ?? null)
 const noEventsMessage = computed(() => {
-  if (latestOfficerApplication.value?.status === 'DISABLED') {
-    return 'Akses scan petugas ini telah dinonaktifkan oleh admin platform. Riwayat check-in tetap dapat dilihat.'
-  }
-
   return 'Tidak ada event yang sedang membuka check-in. Event hanya tersedia selama waktu pelaksanaannya.'
 })
+const selectedEvent = computed(
+  () => activeEvents.value.find((event) => String(event.id) === selectedEventId.value) ?? null,
+)
 
 async function loadHistory() {
   historyError.value = null
@@ -74,17 +81,26 @@ async function load() {
   pageError.value = null
 
   try {
-    const [eventResponse, historyResponse, applicationResponse] = await Promise.all([
+    const [eventResponse, historyResponse] = await Promise.all([
       api.get('/check-in/events'),
       api.get('/check-in/history'),
-      auth.hasRole('CHECK_IN_OFFICER')
-        ? api.get('/check-in/officer-applications/me')
-        : Promise.resolve({ data: { data: [] } }),
     ])
 
     events.value = eventResponse.data.data
     history.value = historyResponse.data.data
-    officerApplications.value = applicationResponse.data.data
+    const initialEventId = props.initialEventId ?? route.query.event_id
+    if (initialEventId) {
+      const requestedEvent = eventResponse.data.data.find(
+        (event) => String(event.id) === String(initialEventId),
+      )
+      if (requestedEvent) {
+        selectedEventId.value = String(requestedEvent.id)
+        await nextTick()
+        if (navigator.mediaDevices?.getUserMedia && initialEventId) {
+          await startCamera()
+        }
+      }
+    }
 
   } catch (requestError) {
     pageError.value = requestError.response?.data?.message ?? 'Gagal memuat portal check-in.'
@@ -97,16 +113,8 @@ async function refreshEvents() {
   try {
     const requests = [api.get('/check-in/events')]
 
-    if (auth.hasRole('CHECK_IN_OFFICER')) {
-      requests.push(api.get('/check-in/officer-applications/me'))
-    }
-
-    const [eventResponse, applicationResponse] = await Promise.all(requests)
+    const [eventResponse] = await Promise.all(requests)
     events.value = eventResponse.data.data
-
-    if (applicationResponse) {
-      officerApplications.value = applicationResponse.data.data
-    }
 
     pageError.value = null
   } catch (requestError) {
@@ -158,23 +166,43 @@ async function startCamera() {
     return
   }
 
+  stopCamera()
+  cameraInitializing.value = true
+  cameraActive.value = false
+  await nextTick()
   cameraActive.value = true
+  await nextTick()
 
   try {
-    scannerControls = await scanner.decodeFromVideoDevice(
-      undefined,
-      video.value,
-      (decoded) => {
-        if (decoded && !loading.value) {
-          token.value = decoded.getText()
-          stopCamera()
-          submit()
-        }
-      },
-    )
+    const onDecoded = (decoded) => {
+      if (decoded && !loading.value) {
+        token.value = decoded.getText()
+        stopCamera()
+        submit()
+      }
+    }
+
+    if (typeof scanner.decodeFromConstraints === 'function') {
+      scannerControls = await scanner.decodeFromConstraints(
+        {
+          audio: false,
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+        },
+        video.value,
+        onDecoded,
+      )
+    } else {
+      scannerControls = await scanner.decodeFromVideoDevice(undefined, video.value, onDecoded)
+    }
   } catch {
     cameraActive.value = false
     cameraError.value = 'Kamera tidak dapat dibuka. Periksa izin kamera atau gunakan input token manual.'
+  } finally {
+    cameraInitializing.value = false
   }
 }
 
@@ -182,6 +210,7 @@ function stopCamera() {
   scannerControls?.stop()
   scannerControls = null
   cameraActive.value = false
+  cameraInitializing.value = false
 }
 
 async function reset() {
@@ -191,6 +220,13 @@ async function reset() {
 
   await nextTick()
   tokenField.value?.focus()
+}
+
+function scanNext() {
+  reset()
+  if (navigator.mediaDevices?.getUserMedia) {
+    startCamera()
+  }
 }
 
 watch(activeEvents, (availableEvents) => {
@@ -218,12 +254,27 @@ onBeforeUnmount(() => {
 <template>
   <section class="checkin-page" aria-labelledby="checkin-title">
     <header class="page-intro">
-      <p class="eyebrow">{{ auth.hasRole('SUPER_ADMIN') ? 'Admin platform' : 'Petugas check-in' }}</p>
-      <h1 id="checkin-title" class="page-intro__title">Validasi tiket</h1>
-      <p class="page-intro__lead">
-        Pilih event yang sedang berlangsung, lalu pindai QR tiket atau masukkan token secara manual.
-        Setiap tiket hanya dapat digunakan satu kali.
-      </p>
+      <div>
+        <p class="eyebrow">{{ auth.hasRole('SUPER_ADMIN') ? 'Admin platform' : 'Petugas check-in' }}</p>
+        <h1 id="checkin-title" class="page-intro__title">Pemindai QR tiket</h1>
+        <p class="page-intro__lead">
+          <template v-if="selectedEvent">
+            Memindai peserta untuk <strong>{{ selectedEvent.title }}</strong>.
+          </template>
+          <template v-else>
+            Pilih event yang sedang berlangsung, lalu pindai QR tiket atau gunakan fallback token.
+          </template>
+        </p>
+      </div>
+      <AppButton
+        v-if="auth.isStaff"
+        type="button"
+        variant="secondary"
+        size="sm"
+        @click="$router.push({ name: 'staff-organizations' })"
+      >
+        Kembali ke Organisasi
+      </AppButton>
     </header>
 
     <AppAlert v-if="pageError" variant="error" title="Portal check-in">
@@ -236,7 +287,7 @@ onBeforeUnmount(() => {
     <div v-else-if="!activeEvents.length" class="no-events" role="status">
       <h2>Scanner belum tersedia</h2>
       <p>{{ noEventsMessage }}</p>
-      <p v-if="auth.hasRole('CHECK_IN_OFFICER')" class="no-events__hint">
+      <p v-if="auth.isStaff" class="no-events__hint">
         Petugas yang disetujui hanya dapat memindai event organisasi yang ditugaskan kepadanya.
       </p>
     </div>
@@ -281,22 +332,33 @@ onBeforeUnmount(() => {
               :disabled="loading || !selectedEventId"
               @click="startCamera"
             >
-              Mulai pemindai kamera
+              {{ cameraInitializing ? 'Mengaktifkan kamera…' : 'Aktifkan kamera' }}
             </AppButton>
             <AppButton v-else type="button" variant="secondary" @click="stopCamera">
               Hentikan kamera
             </AppButton>
             <p class="camera-controls__hint">Kamera memerlukan izin browser dan koneksi HTTPS atau localhost.</p>
           </div>
-          <video
-            v-show="cameraActive"
-            ref="video"
-            class="camera-preview"
-            autoplay
-            muted
-            playsinline
-            aria-label="Pratinjau kamera untuk pemindaian tiket"
-          ></video>
+          <div v-if="cameraInitializing" class="scanner-loading" role="status">
+            Mengaktifkan kamera perangkat…
+          </div>
+          <div v-show="cameraActive" class="scanner-shell">
+            <video
+              ref="video"
+              class="camera-preview"
+              autoplay
+              muted
+              playsinline
+              aria-label="Pratinjau kamera untuk pemindaian tiket"
+            ></video>
+            <div class="scanner-frame" aria-hidden="true">
+              <span class="scanner-frame__corner scanner-frame__corner--tl"></span>
+              <span class="scanner-frame__corner scanner-frame__corner--tr"></span>
+              <span class="scanner-frame__corner scanner-frame__corner--bl"></span>
+              <span class="scanner-frame__corner scanner-frame__corner--br"></span>
+            </div>
+            <p class="scanner-instruction">Arahkan QR tiket ke bingkai pemindaian</p>
+          </div>
           <AppAlert v-if="cameraError" variant="error" title="Pemindai kamera">
             {{ cameraError }}
           </AppAlert>
@@ -348,6 +410,10 @@ onBeforeUnmount(() => {
               <dd>{{ result.data?.owner?.name ?? '-' }}</dd>
             </div>
             <div>
+              <dt>ID Peserta</dt>
+              <dd>{{ result.data?.owner?.id ?? '-' }}</dd>
+            </div>
+            <div>
               <dt>Event</dt>
               <dd>{{ result.data?.event?.title ?? '-' }}</dd>
             </div>
@@ -361,8 +427,8 @@ onBeforeUnmount(() => {
             </div>
           </dl>
 
-          <AppButton type="button" variant="secondary" @click="reset">
-            Check-in tiket berikutnya
+          <AppButton type="button" variant="secondary" @click="scanNext">
+            Scan QR berikutnya
           </AppButton>
         </div>
 
@@ -404,7 +470,7 @@ onBeforeUnmount(() => {
             </div>
           </dl>
 
-          <AppButton type="button" variant="secondary" @click="reset">
+          <AppButton type="button" variant="secondary" @click="scanNext">
             Coba tiket lain
           </AppButton>
         </div>
@@ -433,8 +499,8 @@ onBeforeUnmount(() => {
         </ol>
 
         <p class="checkin-aside__note">
-          Akses tersedia bagi SUPER_ADMIN dan petugas CHECK_IN_OFFICER. Petugas hanya
-          dapat memvalidasi tiket untuk event yang ditugaskan.
+          Akses tersedia bagi Staff dengan penugasan ACCEPTED pada event.
+          Staff hanya dapat memvalidasi tiket untuk event yang ditugaskan.
         </p>
       </aside>
     </div>
@@ -478,6 +544,10 @@ onBeforeUnmount(() => {
 }
 
 .page-intro {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
   margin-bottom: 1.5rem;
 }
 
@@ -647,11 +717,74 @@ onBeforeUnmount(() => {
 
 .camera-preview {
   width: 100%;
-  max-height: 24rem;
-  margin: 0 0 1rem;
+  height: clamp(18rem, 55vh, 32rem);
+  display: block;
   border-radius: var(--radius-lg);
   background: #0f172a;
   object-fit: cover;
+}
+
+.scanner-shell {
+  position: relative;
+  overflow: hidden;
+  margin: 0 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: #0f172a;
+}
+
+.scanner-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(72%, 22rem);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgb(255 255 255 / 45%);
+  box-shadow: 0 0 0 9999px rgb(15 23 42 / 28%);
+  pointer-events: none;
+}
+
+.scanner-frame__corner {
+  position: absolute;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-color: #5eead4;
+  border-style: solid;
+}
+
+.scanner-frame__corner--tl { top: -2px; left: -2px; border-width: 4px 0 0 4px; }
+.scanner-frame__corner--tr { top: -2px; right: -2px; border-width: 4px 4px 0 0; }
+.scanner-frame__corner--bl { bottom: -2px; left: -2px; border-width: 0 0 4px 4px; }
+.scanner-frame__corner--br { right: -2px; bottom: -2px; border-width: 0 4px 4px 0; }
+
+.scanner-instruction {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  min-width: min(80%, 24rem);
+  margin: 0;
+  transform: translateX(-50%);
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-full);
+  background: rgb(15 23 42 / 78%);
+  color: #fff;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-align: center;
+}
+
+.scanner-loading {
+  min-height: 18rem;
+  display: grid;
+  place-items: center;
+  margin-bottom: 1rem;
+  border: 1px dashed var(--brand-200);
+  border-radius: var(--radius-lg);
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-size: var(--text-sm);
+  font-weight: 700;
 }
 
 .scan-card__actions {
@@ -888,6 +1021,15 @@ onBeforeUnmount(() => {
 @media (max-width: 860px) {
   .checkin-layout {
     grid-template-columns: 1fr;
+  }
+
+  .page-intro {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .camera-preview {
+    height: clamp(16rem, 62vh, 26rem);
   }
 }
 

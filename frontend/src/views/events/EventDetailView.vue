@@ -29,6 +29,7 @@ const loading = ref(false)
 const registering = ref(false)
 const error = ref(null)
 const actionError = ref(null)
+const registrationError = ref(null)
 const soldOutMessage = ref(null)
 const message = ref(null)
 
@@ -179,13 +180,18 @@ async function loadRegistration() {
     return
   }
 
+  registrationError.value = null
+
   try {
     const { data } = await api.get('/registrations', {
       params: { event_id: route.params.id },
     })
     registration.value = data.data[0] ?? null
-  } catch {
+  } catch (err) {
     registration.value = null
+    registrationError.value =
+      err.response?.data?.message ??
+      'Status pendaftaran Anda belum dapat dimuat. Muat ulang halaman untuk mencoba lagi.'
   }
 }
 
@@ -437,7 +443,14 @@ onMounted(async () => {
             </template>
 
             <template v-else>
-              <AppAlert v-if="actionError" variant="error" title="Pendaftaran gagal">
+              <AppAlert
+                v-if="registrationError"
+                variant="error"
+                title="Status pendaftaran tidak termuat"
+              >
+                {{ registrationError }}
+              </AppAlert>
+              <AppAlert v-else-if="actionError" variant="error" title="Pendaftaran gagal">
                 {{ actionError }}
               </AppAlert>
               <AppAlert v-else-if="message" variant="success">{{ message }}</AppAlert>
