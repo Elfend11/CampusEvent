@@ -26,6 +26,7 @@ class OrganizationController extends Controller
         $this->authorize('viewAny', Organization::class);
 
         $organizations = Organization::query()
+            ->with('cio:id,name')
             ->withCount('members')
             ->when(
                 ! $request->user()->hasRole(UserRole::SUPER_ADMIN),

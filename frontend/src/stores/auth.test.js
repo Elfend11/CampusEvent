@@ -97,6 +97,39 @@ describe('auth store', () => {
     expect(auth.initialized).toBe(true)
   })
 
+  it('clears a live session once when the API reports a 401', () => {
+    const auth = useAuthStore()
+    auth.user = { id: 2, roles: ['SUPER_ADMIN'] }
+    auth.initialized = true
+
+    expect(auth.handleSessionExpired()).toBe(true)
+    expect(auth.user).toBeNull()
+    expect(auth.isAuthenticated).toBe(false)
+    expect(auth.sessionExpired).toBe(true)
+
+    expect(auth.handleSessionExpired()).toBe(false)
+  })
+
+  it('does not mark a guest request as an expired session', () => {
+    const auth = useAuthStore()
+
+    expect(auth.handleSessionExpired()).toBe(false)
+    expect(auth.sessionExpired).toBe(false)
+  })
+
+  it('resets the expired marker after a successful login', async () => {
+    api.post.mockResolvedValueOnce({
+      data: { data: { id: 4, name: 'Kembali', roles: ['STUDENT'] } },
+    })
+
+    const auth = useAuthStore()
+    auth.sessionExpired = true
+
+    await auth.login({ email: 'kembali@example.test', password: 'secret' })
+
+    expect(auth.sessionExpired).toBe(false)
+  })
+
   it('logs in through Sanctum and stores the returned user', async () => {
     api.post.mockResolvedValueOnce({
       data: { data: { id: 2, name: 'Admin', roles: ['SUPER_ADMIN'] } },
@@ -122,6 +155,9 @@ describe('auth store', () => {
 
     await expect(auth.logout()).rejects.toThrow('offline')
 
+    expect(api.post).toHaveBeenCalledWith('/auth/logout', undefined, {
+      skipAuthRedirect: true,
+    })
     expect(auth.user).toBeNull()
   })
 })

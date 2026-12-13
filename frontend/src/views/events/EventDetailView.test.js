@@ -252,6 +252,32 @@ describe('EventDetailView', () => {
     wrapper.unmount()
   })
 
+  it('surfaces a registration status load failure instead of pretending none exists', async () => {
+    api.get.mockImplementation((url) => {
+      if (url === '/events/1') {
+        return Promise.resolve({ data: { data: event() } })
+      }
+
+      if (url === '/registrations') {
+        return Promise.reject({
+          response: {
+            status: 500,
+            data: { message: 'Status pendaftaran tidak dapat dibaca.' },
+          },
+        })
+      }
+
+      return Promise.reject(new Error(`Unexpected GET ${url}`))
+    })
+    const pinia = withUser(['STUDENT'])
+    const { wrapper } = await mountRoute(EventDetailView, '/events/1', pinia)
+
+    expect(wrapper.text()).toContain('Status pendaftaran tidak termuat')
+    expect(wrapper.text()).toContain('Status pendaftaran tidak dapat dibaca.')
+
+    wrapper.unmount()
+  })
+
   it('does not offer registration to non-student accounts', async () => {
     mockEvent(event())
     const pinia = withUser(['ORGANIZATION_ADMIN'])

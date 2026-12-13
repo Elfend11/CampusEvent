@@ -4,9 +4,9 @@
 ## System Architecture & Technical Design
 
 **Document Type:** Software Architecture Specification  
-**Version:** 1.10<br>
+**Version:** 1.12<br>
 **Project:** CampusEvent  
-**Status:** Approved Product Scope Baseline; Phase 1–8 implemented; D-10 and production readiness remain open<br>
+**Status:** Approved Product Scope Baseline; D-09/D-10 implemented and D-10 applied locally; D-08 owner approval and production readiness remain open<br>
 **Architecture Pattern:** 3-Tier Architecture + MVC REST API
 
 ---
@@ -224,7 +224,7 @@ Database CampusEvent dirancang menggunakan relational database dengan prinsip:
 | staff_invitations | Histori setiap siklus undangan Staff |
 | staff_assignment_history | Histori perubahan undangan dan assignment Staff |
 | notifications | Notifikasi aplikasi, termasuk undangan Staff |
-| email_change_requests | Permintaan verifikasi perubahan email |
+| email_change_codes | OTP perubahan email (hash, expiry, attempts, cooldown) |
 | events | Data kegiatan |
 | registrations | Data pendaftaran |
 | payments | Data pembayaran simulasi |
@@ -243,7 +243,7 @@ erDiagram
     USERS ||--o{ STAFF_INVITATIONS : invited_by
     USERS ||--o{ CIO_TRANSFER_REQUESTS : participates
     USERS ||--o{ CIO_TRANSFER_HISTORY : audits
-    USERS ||--o{ EMAIL_CHANGE_REQUESTS : changes_email
+    USERS ||--o| EMAIL_CHANGE_CODES : changes_email
     USERS ||--o{ NOTIFICATIONS : receives
     USERS ||--o{ ORGANIZATIONS : cio_for
     ORGANIZATIONS ||--o{ ORGANIZATION_MEMBERS : has
@@ -266,6 +266,8 @@ erDiagram
         bigint id PK
         string name
         string email UK
+        string pending_email "nullable"
+        string email_reservation_key UK "generated from pending_email or email"
         string password
         datetime email_verified_at
     }
@@ -371,13 +373,13 @@ erDiagram
         datetime occurred_at
     }
 
-    EMAIL_CHANGE_REQUESTS {
+    EMAIL_CHANGE_CODES {
         bigint id PK
-        bigint user_id FK
-        string pending_email
+        bigint user_id FK, UK
         string code_hash
-        string status
+        tinyint attempts
         datetime expires_at
+        datetime sent_at
     }
 
     EVENTS {
@@ -563,8 +565,10 @@ Catatan: Diagram ini adalah **target konseptual**, bukan pernyataan bahwa tabel/
 | Table | Index / Constraint | Purpose |
 |---|---|---|
 | users | UNIQUE(email) | Mencegah email ganda |
+| users | UNIQUE(email_reservation_key) | Mencegah benturan email aktif dan pending |
 | email_verification_codes | UNIQUE(user_id) | Satu kode verifikasi aktif per pengguna |
 | email_verification_codes | INDEX(expires_at) | Pembersihan kode kedaluwarsa |
+| email_change_codes | UNIQUE(user_id), INDEX(expires_at) | Satu OTP perubahan aktif per pengguna dan pencarian expiry |
 | user_roles | UNIQUE(user_id, role) | Mencegah role ganda pada pengguna yang sama |
 | organization_members | UNIQUE(organization_id, user_id) | Mencegah keanggotaan ganda |
 | event_officers | UNIQUE(event_id, user_id) | Mencegah penugasan petugas ganda |
@@ -865,13 +869,17 @@ Staff hanya dapat melihat peserta, mencari tiket, dan melakukan check-in pada ev
 
 ## 6.8 Email Change Flow
 
-Alur perubahan email dengan pending address dan OTP belum tersedia. Endpoint update profil menolak perubahan email langsung sampai alur D-10 ini diimplementasikan; email terverifikasi tidak boleh diganti sebelum OTP email baru berhasil diverifikasi.
+Workflow D-10 tersedia melalui `/profile/email-change`, `/profile/email-change/resend`, dan
+`/profile/email-change/verify`. Update profil dan admin user-management tidak dapat mengganti
+email secara langsung. `pending_email` serta generated unique `email_reservation_key` menjaga
+alamat tujuan tidak diperebutkan selama verifikasi.
 
 1. User memasukkan email baru setelah mengonfirmasi password.
 2. Email lama tetap menjadi alamat akun; OTP dikirim ke email baru dan disimpan sebagai hash.
 3. OTP salah atau kedaluwarsa tidak mengubah alamat akun.
 4. Setelah OTP benar, email diganti secara atomik dan email lama menerima notifikasi.
-5. Sesi lain dicabut; jika mekanisme sesi tidak mendukung pencabutan, User wajib login kembali.
+5. Personal access token dan seluruh database session pengguna dicabut dalam transaksi; request aktif diminta login ulang.
+6. Start/resend/verify gagal tertutup jika session driver bukan `database`, tabel sesi tidak tersedia, atau koneksi sesi berbeda dari koneksi utama aplikasi.
 
 ---
 
@@ -906,8 +914,9 @@ Seluruh endpoint yang membutuhkan autentikasi harus dilindungi middleware yang s
 | POST | /auth/login | Login |
 | POST | /auth/logout | Logout |
 | GET | /auth/user | Profil pengguna |
-| POST | /auth/email-change | Meminta perubahan email setelah konfirmasi password; target |
-| POST | /auth/email-change/verify | Memverifikasi OTP pada email baru; target |
+| POST | /profile/email-change | Meminta perubahan email setelah konfirmasi password |
+| POST | /profile/email-change/resend | Mengirim ulang OTP setelah cooldown |
+| POST | /profile/email-change/verify | Memverifikasi OTP pada email baru |
 
 ### Organization Applications and Organizations
 
@@ -1015,7 +1024,7 @@ Registrasi mandiri melalui `POST /auth/register` tidak membuat sesi autentikasi.
 
 ## 7.4 Email Change Verification
 
-Perubahan email menggunakan pending address yang terikat pada `user_id`. Email lama tetap menjadi alamat akun sampai OTP pada email baru berhasil diverifikasi. OTP disimpan sebagai hash, memiliki expiry dan batas percobaan; email salah/kedaluwarsa tidak mengubah akun. Setelah verifikasi, email diperbarui secara atomik, alamat lama menerima notifikasi, sesi lain dicabut, atau pengguna diminta login kembali jika pencabutan sesi tidak tersedia. Undangan dan relasi organisasi tetap berdasarkan `user_id`.
+Perubahan email menggunakan pending address yang terikat pada `user_id`; generated unique reservation key mencegah duplikasi dengan email aktif maupun pending. Email lama tetap menjadi alamat akun sampai OTP baru berhasil diverifikasi. OTP disimpan sebagai hash, memiliki expiry, batas percobaan, dan resend cooldown; alamat pending kedaluwarsa dilepas saat diminta ulang. Setelah verifikasi, email diperbarui secara atomik dan alamat lama menerima notifikasi. Token dan database sessions dicabut; jika driver, tabel, atau koneksi sesi tidak mendukung revokasi menyeluruh, operasi ditolak dengan 503 sebelum perubahan identitas. Undangan dan relasi organisasi tetap berdasarkan `user_id`.
 
 ---
 
@@ -1350,7 +1359,7 @@ Security diterapkan pada seluruh lapisan aplikasi.
   diarahkan ke workspace Staff berdasarkan assignment aktif.
 - Seluruh halaman memakai satu `AppLayout` dan satu `AppNavbar`; Admin tidak lagi berpindah ke layout navigasi berbeda saat membuka halaman publik.
 - Navigasi Admin hanya menampilkan Dashboard, Manajemen Organisasi, Lihat Situs, dan Profil Admin; review organisasi/transfer berada di Manajemen Organisasi dan detail organisasi.
-- Profil hanya menampilkan perubahan nama/password; perubahan email tidak dipublikasikan sampai alur OTP D-10 tersedia.
+- Profil menyediakan perubahan nama/password serta workflow perubahan email ber-OTP.
 - Penggunaan HTTPS pada deployment.
 - Tidak menyimpan kredensial sensitif secara sembarangan.
 
@@ -1366,7 +1375,7 @@ Security diterapkan pada seluruh lapisan aplikasi.
 - Input validation.
 - Password hashing.
 - Perubahan password mewajibkan password saat ini, mencabut seluruh personal access token, menghapus sesi database lain, dan meregenerasi sesi yang sedang digunakan.
-- Endpoint update profil membatasi perubahan ke nama/password; perubahan email langsung ditolak sampai alur pending-email + OTP D-10 tersedia.
+- Endpoint update profil membatasi perubahan ke nama/password; perubahan email hanya melalui workflow OTP D-10.
 - Autentikasi SPA menggunakan Laravel Sanctum dengan cookie-based session.
 - Proteksi CSRF pada seluruh request yang mengubah data.
 - Session regeneration setelah login dan invalidasi session saat logout.
@@ -1380,6 +1389,7 @@ Security diterapkan pada seluruh lapisan aplikasi.
 - Registrasi mandiri tidak membuat sesi login; akun belum terverifikasi ditolak saat login.
 - Respons event publik tidak memuat data petugas; data petugas hanya dikirim kepada pengelola event yang berwenang.
 - Perubahan email tidak berlaku sebelum OTP email baru diverifikasi; setelah verifikasi, perubahan dilakukan atomik, email lama diberi notifikasi, dan sesi lain dicabut atau login ulang diwajibkan.
+- Workflow email-change menolak operasi bila pencabutan seluruh sesi tidak dapat dijamin dengan database session store pada koneksi utama.
 - Organisasi yang `INACTIVE` atau `SUSPENDED` tidak menerima registrasi baru; histori transaksi dan tiket dipertahankan.
 - Migrasi role legacy bersifat additive. `ORGANIZATION_ADMIN` dan `CHECK_IN_OFFICER` tidak otomatis dipetakan menjadi CIO atau Staff tanpa verifikasi data dan proses otorisasi.
 - Catatan `recovery_reason` dan `verification_notes` hanya diserialisasi untuk Admin platform; alasan event audit `RECOVERY_INITIATED` disamarkan pada riwayat yang dibaca CIO/calon.
@@ -1591,13 +1601,16 @@ Perubahan arsitektur harus dievaluasi terlebih dahulu agar tidak bertentangan de
 | 1.7 | §5.2–§5.3, §6.4, §6.7, §7, §17 | Implementasi lifecycle undangan Staff event-level, assignment/undangan sinkron, expiry tujuh hari, audit append-only, dan pembatasan akses Staff | Phase 5 |
 | 1.8 | §6.8, §13.2 | Hardening ganti password dan sesi/token, penolakan perubahan email tanpa OTP D-10, pembatasan catatan recovery, serta rate limit API terautentikasi | Phase 6 |
 | 1.9 | §13.1 | Konsolidasi konteks frontend User/CIO/Staff/Admin, penghapusan workflow Check-in Officer legacy, verifikasi assignment Staff pada route langsung, dan pengelolaan profil nama/password | Phase 7 |
+| 1.11 | §6.8, §7.2, §7.4, §13.2 | Implementasi email-change OTP, pending-address reservation, session revocation gate, dan regresi D-09 user-management denial | Finalization 2026-12-13 |
+| 1.12 | §17, finalization status | Catatan migration D-10 setelah backup/restore lokal dan audit agregat legacy D-08; mapping tetap memerlukan persetujuan pemilik | Final blocker resolution 2026-12-13 |
+| 1.13 | §17, finalization status | Mencatat clean migration replay, backup/restore lokal terbaru, dan hasil D-08 per-record tanpa perubahan role/ownership | Final acceptance audit 2026-12-13 |
 
-Baris versi 1.1–1.5 adalah riwayat perubahan dan baseline target produk. Pengajuan organisasi, CIO, transfer, lifecycle Staff, dan hardening keamanan yang tercatat pada versi 1.6–1.8 telah diimplementasikan; fase berikutnya tetap mengikuti status roadmap pada `TASKS.md`.
+Baris versi 1.1–1.5 adalah riwayat perubahan dan baseline target produk. Pengajuan organisasi, CIO, transfer, lifecycle Staff, dan hardening keamanan yang tercatat pada versi 1.6–1.8 telah diimplementasikan. D-09/D-10 memiliki test terarah; migration D-10 telah diterapkan pada database lokal setelah backup/restore tervalidasi. Audit agregat D-08 selesai tanpa perubahan data; pemetaan per record tetap menunggu bukti dan persetujuan pemilik. Staging dan production belum diverifikasi.
 
 **Project:** CampusEvent  
 **Document:** ARCHITECTURE.md  
-**Version:** 1.10<br>
-**Status:** Approved Product Scope Baseline; Phase 1–8 implemented; D-10 and production readiness remain open
+**Version:** 1.13<br>
+**Status:** Approved Product Scope Baseline; D-09/D-10 implemented and D-10 applied locally; D-08 owner approval and production readiness remain open
 
 ---
 

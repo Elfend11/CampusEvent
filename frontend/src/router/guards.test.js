@@ -94,7 +94,7 @@ describe('router access guards', () => {
 
     await router.push('/admin/cio-transfers')
 
-    expect(router.currentRoute.value.name).toBe('organizations')
+    expect(router.currentRoute.value.name).toBe('admin-cio-transfers')
   })
 
   it('allows students to open their organization application page', async () => {
@@ -144,6 +144,18 @@ describe('router access guards', () => {
 
     expect(router.currentRoute.value.name).toBe('check-in')
     expect(api.get).toHaveBeenCalledWith('/staff/events')
+  })
+
+  it('loads Staff context from accepted assignments before the first protected route', async () => {
+    signIn(['STUDENT'])
+    api.get.mockResolvedValueOnce({ data: { data: [{ id: 15, title: 'Seminar' }] } })
+
+    await router.push('/dashboard')
+    await router.push('/check-in')
+
+    expect(router.currentRoute.value.name).toBe('check-in')
+    expect(api.get).toHaveBeenCalledWith('/staff/events')
+    expect(useAuthStore().isStaff).toBe(true)
   })
 
   it('allows active Staff to open event reports but blocks unassigned users', async () => {
@@ -208,10 +220,11 @@ describe('router access guards', () => {
 
     await router.push('/staff/organizations')
     expect(router.currentRoute.value.name).toBe('dashboard')
+    expect(api.get).toHaveBeenCalledWith('/staff/events')
 
     await router.push('/check-in')
     expect(router.currentRoute.value.name).toBe('dashboard')
-    expect(api.get).not.toHaveBeenCalled()
+    expect(api.get).toHaveBeenCalledTimes(2)
   })
 
   it('allows the invitation inbox for an authenticated candidate but not guests', async () => {

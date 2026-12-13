@@ -362,7 +362,6 @@ onMounted(async () => {
 
         <dl v-if="organization.cio" class="detail-facts">
           <div><dt>CIO saat ini</dt><dd>{{ organization.cio.name }}</dd></div>
-          <div><dt>Email CIO</dt><dd>{{ organization.cio.email }}</dd></div>
         </dl>
 
         <form class="organization-form transfer-submit-form" @submit.prevent="submitTransfer">
@@ -411,7 +410,6 @@ onMounted(async () => {
         </header>
         <dl v-if="organization.cio" class="detail-facts">
           <div><dt>Nama CIO</dt><dd>{{ organization.cio.name }}</dd></div>
-          <div><dt>Email CIO</dt><dd>{{ organization.cio.email }}</dd></div>
         </dl>
         <AppEmptyState
           v-else

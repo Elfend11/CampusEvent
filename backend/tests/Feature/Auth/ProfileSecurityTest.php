@@ -58,7 +58,7 @@ class ProfileSecurityTest extends TestCase
             ->assertUnauthorized();
     }
 
-    public function test_profile_rejects_email_changes_until_verified_change_flow_exists(): void
+    public function test_profile_update_cannot_bypass_verified_email_change_flow(): void
     {
         $user = User::factory()->create([
             'email' => 'verified@example.test',

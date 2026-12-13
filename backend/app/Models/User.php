@@ -68,6 +68,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(EmailVerificationCode::class);
     }
 
+    public function emailChangeCode(): HasOne
+    {
+        return $this->hasOne(EmailChangeCode::class);
+    }
+
     public function organizations(): BelongsToMany
     {
         return $this->belongsToMany(Organization::class, 'organization_members')

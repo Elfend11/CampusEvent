@@ -5,20 +5,35 @@ performed or verified from this repository.** Nothing in this document proves
 that the steps below work on a real host. Validate them on a staging environment
 before treating them as evidence.
 
-**Production Readiness Stage 1 audit status (2026-12-12):**
+**Latest local verification (2026-12-13):**
 
-- Full backup created and restore-tested:
-  `campusevent-full-20261212-224307.sql`.
-- SHA-256:
-  `4C18C37EEF5506B99ECC3C064FD549B37DC6BD2851FA80CF770D4FBFAE5B76F0`.
-- MySQL 8.0.30; active database `campusevent`; 31 base tables.
-- Restore test used an isolated database and verified 31 tables, 44 foreign keys,
-  26 CHECK constraints, 10 triggers, migration records, and zero table-content
-  mismatches.
-- Current environment remains `APP_ENV=local`, `APP_DEBUG=true`, localhost CORS,
-  database sessions, and SMTP configuration. None is a verified production setup.
-- D-10 verified email-change workflow remains NOT IMPLEMENTED.
-- No staging domain/database/deployment rehearsal was available in this session.
+- D-10 migration `2026_12_13_110000_add_verified_email_change_support` is `Ran`
+  on local `campusevent` (batch 13). All 25 migration files are applied with
+  0 pending; this is not a staging or production run.
+- Fresh post-D-10 backup `campusevent-full-20261213-134543.sql` is 86,877 bytes,
+  SHA-256 `E78D48F1D32E304B37B378E8B25B5E4000CEE29FC7E4C46AB0BB702152E21B38`.
+- Its isolated restore passed with 33 tables, 25 migration records, zero
+  row-count mismatches, zero FK orphans, 45 FK columns, 129 index columns,
+  125 constraints, 12 triggers, and 26 CHECK constraints. Table and schema
+  signatures matched exactly. The temporary restore database was removed;
+  historical backups were preserved. See
+  [`BACKUP-RECOVERY-REPORT.md`](./BACKUP-RECOVERY-REPORT.md).
+- A separate clean-install rehearsal applied all 25 migrations to an empty
+  disposable database and matched the live schema exactly. This does not
+  establish staging or production readiness.
+- Local business counts remained 9 users, 23 events, 2 registrations,
+  1 payment, and 2 tickets. No production or staging environment was available.
+- D-08 per-record read-only audit found 9 structurally valid active role rows:
+  3 `SUPER_ADMIN`, 5 `STUDENT`, and 1 `CHECK_IN_OFFICER`. Eight are
+  policy-aligned candidates; the legacy check-in identity remains ambiguous.
+  Organization 3 has a valid CIO/member link; organizations 1 and 2 have no
+  CIO. There are no duplicate role pairs, invalid FKs, orphan relationships,
+  organization applications, or transfer records. No role or ownership was
+  changed; owner approval is required before any change.
+- Runtime SMTP uses the `smtp` scheme on port 587 with sender identity present.
+  Secrets are withheld. No external connection or email was sent, so TLS
+  negotiation and delivery remain unverified. Production configuration,
+  staging, deployment, and rollback remain unverified.
 
 ## 1. Target topology
 
@@ -128,13 +143,17 @@ Notes:
 2. Run `php artisan migrate --force` as part of the release, not ad hoc.
 3. Review migrations for destructive operations; Laravel rollback does not
    restore deleted data.
-4. Inventory CHECK constraints require MySQL 8.0.16+ (verified on 8.0.30).
+4. D-10 requires `SESSION_DRIVER=database`, `SESSION_CONNECTION` unset or equal
+   to the application's default database connection, and the configured session
+   table. Email change returns 503 rather than changing identity if those
+   revocation prerequisites are unavailable.
+5. Inventory CHECK constraints require MySQL 8.0.16+ (verified on 8.0.30).
    Before deploying, verify no existing `events` row violates
    `capacity >= 1`, `reserved_count >= 0`, `sold_count >= 0`, or
    `reserved_count + sold_count <= capacity`; the migration will fail if one does.
-5. Confirm the `campusevent_test` database is separate from production and is
+6. Confirm the `campusevent_test` database is separate from production and is
    never targeted by production commands.
-6. Run `php artisan config:cache`, `route:cache`, and `view:cache` only after
+7. Run `php artisan config:cache`, `route:cache`, and `view:cache` only after
    environment values are final; clear them when values change.
 
 ## 7. Scheduler and queue
@@ -183,18 +202,26 @@ Set writable permissions only where needed (`storage/`, `bootstrap/cache/`).
 
 ## 9. Backup and restore
 
-- Back up MySQL with a consistent snapshot, for example:
+- From the repository root, use the project script:
 
-  ```sh
-  mysqldump --single-transaction --routines --triggers \
-    -u USER -p campusevent > campusevent-$(date +%F).sql
+  ```powershell
+  .\scripts\backup-campusevent.ps1
   ```
 
-- Store backups off the application host, encrypt them, and define retention.
-- Test restore into a separate database on a schedule; an untested backup is not
-  a recovery plan.
-- Document who can restore and how the application is pointed at the restored
-  database.
+- For a deliberately passwordless local MySQL instance only, pass
+  `-AllowEmptyPassword`. For a password-authenticated instance, set
+  `CAMPUSEVENT_DB_PASSWORD` from an approved secret source and do not pass that
+  switch. Never use a blank-password setup in production.
+- Verify the printed size and SHA-256 with `Get-FileHash`. Keep backups
+  encrypted and off-host with owner-approved retention.
+- Restore only to a newly named, isolated database after checking that exact
+  database does not already exist. For MySQL client restore, create the
+  disposable database and run `mysql` with a protected defaults file and
+  `--database=<restore_db> --execute="SOURCE <absolute_backup_path>"`.
+- Compare table and migration counts, indexes, foreign keys, constraints,
+  triggers, and row counts; check FK orphans. Drop only the exact disposable
+  restore database after validation. Never restore over the operational DB as
+  part of a drill.
 - Back up `APP_KEY` and other secrets separately from the database.
 
 ## 10. Monitoring and logging
@@ -210,12 +237,21 @@ Set writable permissions only where needed (`storage/`, `bootstrap/cache/`).
 
 ## 11. Rollback
 
-- Keep the previous release artifact and environment file.
-- Prefer backward-compatible migrations; if a rollback is required, confirm the
-  database state first.
-- Re-run `php artisan config:cache`/`route:cache` after switching releases.
-- Verify health, login, registration, payment, ticket, and check-in smoke paths
-  after rollback.
+- Keep the previous release artifact and its separately protected environment
+  configuration.
+- Prefer a forward fix for additive migrations. Before any database rollback,
+  stop writes or use the approved maintenance window, inspect the exact current
+  migration/data state, and verify a restorable backup.
+- Do not run `migrate:rollback` blindly. D-10 rollback removes its support
+  columns/table and must not run while pending email changes exist. Never use
+  `migrate:fresh` or `db:wipe`.
+- If an approved recovery requires restoring data, restore the verified backup
+  into a separate database, validate it, and switch the application only after
+  owner approval. Do not overwrite the operational database during a drill.
+- Switch the release and its matching configuration together, then rebuild
+  `config:cache`/`route:cache` as appropriate.
+- Verify health, authentication, registration, payment, ticket, and check-in
+  smoke paths. Record the recovery decision and retain the prior backup.
 
 ## 12. Security checklist
 
@@ -242,15 +278,17 @@ An operator-safe backup script is available at
 - prints file size and SHA-256;
 - does not delete existing backups.
 
-Set `CAMPUSEVENT_DB_PASSWORD` in the operator environment before running it.
-Set the remaining database values only through script parameters or an approved
-deployment secret mechanism. The script does not add or remove database users,
-databases, tables, or data.
+For authenticated MySQL, set `CAMPUSEVENT_DB_PASSWORD` in the operator
+environment using an approved secret mechanism. `-AllowEmptyPassword` is an
+explicit local-only opt-in for passwordless MySQL. Set remaining database values
+only through script parameters or an approved deployment secret mechanism. The
+script does not add or remove database users, databases, tables, or data, and
+does not delete existing backups.
 
 ## 14. Not yet verified
 
 - No staging or production deployment has been executed.
-- No load test, penetration test, backup restore drill, or rollback drill has
-  been recorded.
+- No load test, penetration test, staging restore drill, or rollback drill has
+  been recorded. The local post-D-10 backup restore drill is recorded above.
 - CI (`.github/workflows/ci.yml`) has not been run in GitHub Actions yet.
 - License and privacy/retention policy are still owner decisions.

@@ -16,7 +16,11 @@ class RegistrationPolicy
 
     public function cancel(User $user, Registration $registration): bool
     {
-        return $this->isOrganizationAdminOf($user, $registration);
+        return $user->hasRole(UserRole::SUPER_ADMIN)
+            || $registration->event
+                ->organization()
+                ->where('cio_user_id', $user->id)
+                ->exists();
     }
 
     private function isOrganizationAdminOf(User $user, Registration $registration): bool

@@ -27,6 +27,7 @@ const routes = [
   { path: '/manage/events', name: 'manage-events', component: { template: '<div />' } },
   { path: '/organizations/:id', name: 'organization-detail', component: { template: '<div />' } },
   { path: '/cio-transfers', name: 'cio-transfers', component: { template: '<div />' } },
+  { path: '/admin/cio-transfers', name: 'admin-cio-transfers', component: { template: '<div />' } },
   { path: '/staff/organizations', name: 'staff-organizations', component: { template: '<div />' } },
 ]
 
@@ -88,14 +89,15 @@ describe('global AppNavbar', () => {
     expect(text).toContain('Manajemen Organisasi')
     expect(text).toContain('Lihat Situs')
     expect(text).toContain('Profil Admin')
+    expect(text).toContain('Review Transfer CIO')
     expect(text).not.toContain('Pengajuan Organisasi')
-    expect(text).not.toContain('Review Transfer CIO')
     expect(text).not.toContain('Undangan Staff')
 
     const desktopLinks = wrapper.findAll('.desktop-nav .nav-link')
     expect(desktopLinks.map((link) => link.text())).toEqual([
       'Dashboard',
       'Manajemen Organisasi',
+      'Review Transfer CIO',
       'Profil Admin',
       'Lihat Situs',
     ])
@@ -173,6 +175,34 @@ describe('global AppNavbar', () => {
     expect(wrapper.text()).not.toContain('Undangan Staff')
     expect(wrapper.text()).not.toContain('Organisasi')
     expect(wrapper.text()).not.toContain('Kelola Event')
+
+    // A pending invitee is not Staff yet, so the inbox lives in the account
+    // menu rather than the primary dashboard menu.
+    await wrapper.get('.account-trigger').trigger('click')
+    const invitationLink = wrapper
+      .findAll('.account-menu a')
+      .find((link) => link.text() === 'Undangan Staff')
+    expect(invitationLink.attributes('href')).toBe('/staff/invitations')
+
+    wrapper.unmount()
+  })
+
+  it('shows the invitation inbox in the account menu for CIO candidates too', async () => {
+    const { wrapper } = await mountNavbar({
+      id: 3,
+      name: 'CIO Demo',
+      email: 'cio@campusevent.test',
+      roles: ['STUDENT'],
+      cio_organizations: [{ id: 12, name: 'CampusEvent Demo Organization' }],
+      staff_events: [],
+    })
+
+    await wrapper.get('.account-trigger').trigger('click')
+
+    expect(wrapper.find('.account-menu').text()).toContain('Undangan Staff')
+    expect(wrapper.find('.desktop-nav').text()).not.toContain('Undangan Staff')
+
+    wrapper.unmount()
   })
 
   it('opens and closes the mobile menu while locking and releasing page scroll', async () => {

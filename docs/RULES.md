@@ -399,7 +399,8 @@ Keamanan harus diterapkan pada seluruh lapisan sistem.
 14. Akun lama yang dinyatakan terverifikasi berdasarkan kebijakan/backfill yang disetujui tetap dapat login tanpa OTP ulang. Status record aktual tidak boleh dianggap sudah ter-backfill sebelum audit database; akun baru wajib mengikuti OTP.
 15. Respons API publik tidak boleh memuat email atau data pribadi petugas event.
 16. Perubahan password wajib memverifikasi password saat ini, mencabut personal access token yang ada, menghapus sesi database lain, dan meregenerasi sesi aktif.
-17. Perubahan email tidak boleh dilakukan melalui update profil langsung. Terapkan pending email dan OTP sesuai D-10; pertahankan email lama sampai verifikasi berhasil.
+17. Perubahan email tidak boleh dilakukan melalui update profil langsung. Workflow D-10 mewajibkan password saat ini, pending email unik, OTP ber-hash, expiry, batas percobaan, cooldown, notifikasi ke email lama, dan pencabutan token/sesi.
+18. Perubahan email harus gagal tertutup kecuali sesi disimpan pada driver database, tabel sesi tersedia, dan koneksi sesi sama dengan koneksi database aplikasi; jangan mengklaim sesi lain telah dicabut pada driver yang tidak didukung.
 
 ### 8.2 Authorization and Access Context
 
@@ -408,6 +409,8 @@ Produk memiliki empat konteks akses: Admin platform, User, CIO, dan Staff. CIO b
 Pemetaan teknis target: `SUPER_ADMIN` menjalankan konteks Admin platform tanpa hak otomatis ke data internal organisasi; `STUDENT` adalah role teknis signup saat ini untuk konteks dasar User. CIO berasal dari relasi organisasi, bukan auto-mapping `ORGANIZATION_ADMIN`; Staff berasal dari assignment `ACCEPTED`, bukan auto-mapping `CHECK_IN_OFFICER`. Data akun legacy tetap memerlukan audit sebelum mapping.
 
 Role legacy seperti `ORGANIZATION_ADMIN` dan `CHECK_IN_OFFICER` tidak otomatis setara dengan konteks produk baru. Perubahan akses harus melalui migrasi additive dan pemetaan data yang terverifikasi.
+
+**Status audit (2026-12-13):** Inventaris lokal D-08 selesai per-record menggunakan ID internal. Delapan role records merupakan kandidat yang selaras dengan kebijakan; satu identitas `CHECK_IN_OFFICER` dan dua organisasi tanpa CIO tetap memerlukan konfirmasi pemilik. Audit ini tidak mengubah aturan atau mengizinkan perubahan role/ownership otomatis. Lihat [`FINAL-ACCEPTANCE-REPORT.md`](./FINAL-ACCEPTANCE-REPORT.md).
 
 Aturan:
 

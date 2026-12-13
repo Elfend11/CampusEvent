@@ -8,12 +8,21 @@ use App\Models\OrganizationMember;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Hash;
 
 class DemoAccountsSeeder extends Seeder
 {
     public function run(): void
     {
+        if (! $this->isSafeTarget()) {
+            $this->command?->warn(
+                'Demo account seeding skipped: use local campusevent_demo* or testing campusevent_test* only.',
+            );
+
+            return;
+        }
+
         $admin = $this->seedUser(
             'Admin CampusEvent',
             'admin@campusevent.test',
@@ -30,11 +39,7 @@ class DemoAccountsSeeder extends Seeder
             'user@campusevent.test',
             'User123!',
         );
-        $user->roles()->delete();
-        UserRoleAssignment::create([
-            'user_id' => $user->id,
-            'role' => UserRole::STUDENT->value,
-        ]);
+        $this->assignStudentRole($user);
         Organization::query()
             ->where('cio_user_id', $user->id)
             ->update(['cio_user_id' => null]);
@@ -47,11 +52,24 @@ class DemoAccountsSeeder extends Seeder
             'cio@campusevent.test',
             'Cio123!',
         );
-        $cio->roles()->delete();
-        UserRoleAssignment::create([
-            'user_id' => $cio->id,
-            'role' => UserRole::STUDENT->value,
-        ]);
+        $this->assignStudentRole($cio);
+
+        $staff = $this->seedUser(
+            'Staff CampusEvent',
+            'staff@campusevent.test',
+            'Staff123!',
+        );
+        $this->assignStudentRole($staff);
+
+        for ($number = 1; $number <= 10; $number++) {
+            $suffix = str_pad((string) $number, 2, '0', STR_PAD_LEFT);
+            $student = $this->seedUser(
+                "Mahasiswa Demo {$suffix}",
+                "student{$suffix}@campusevent.test",
+                'Student123!',
+            );
+            $this->assignStudentRole($student);
+        }
 
         $organization = Organization::query()->updateOrCreate(
             ['name' => 'CampusEvent Demo Organization'],
@@ -69,6 +87,38 @@ class DemoAccountsSeeder extends Seeder
             ],
             ['role' => OrganizationMember::ROLE_ADMIN],
         );
+    }
+
+    private function isSafeTarget(): bool
+    {
+        $environment = app()->environment();
+        $connectionName = (string) Config::get('database.default');
+        $connection = Config::get("database.connections.{$connectionName}", []);
+        $database = (string) ($connection['database'] ?? '');
+
+        if ($environment === 'testing') {
+            return preg_match('/\Acampusevent_test(?:_[a-z0-9_]+)?\z/i', $database) === 1;
+        }
+
+        if ($environment !== 'local' || ($connection['driver'] ?? null) !== 'mysql') {
+            return false;
+        }
+
+        return preg_match('/\Acampusevent_demo(?:_[a-z0-9_]+)?\z/i', $database) === 1
+            && in_array(strtolower((string) ($connection['host'] ?? '')), [
+                '127.0.0.1',
+                'localhost',
+                '::1',
+            ], true);
+    }
+
+    private function assignStudentRole(User $user): void
+    {
+        $user->roles()->delete();
+        UserRoleAssignment::create([
+            'user_id' => $user->id,
+            'role' => UserRole::STUDENT->value,
+        ]);
     }
 
     private function seedUser(string $name, string $email, string $password): User

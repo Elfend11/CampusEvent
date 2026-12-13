@@ -22,13 +22,19 @@ class DemoAccountsSeederTest extends TestCase
         $admin = User::where('email', 'admin@campusevent.test')->firstOrFail();
         $user = User::where('email', 'user@campusevent.test')->firstOrFail();
         $cio = User::where('email', 'cio@campusevent.test')->firstOrFail();
+        $staff = User::where('email', 'staff@campusevent.test')->firstOrFail();
+        $student = User::where('email', 'student01@campusevent.test')->firstOrFail();
 
         $this->assertTrue(Hash::check('Admin123!', $admin->password));
         $this->assertTrue(Hash::check('User123!', $user->password));
         $this->assertTrue(Hash::check('Cio123!', $cio->password));
+        $this->assertTrue(Hash::check('Staff123!', $staff->password));
+        $this->assertTrue(Hash::check('Student123!', $student->password));
         $this->assertTrue($admin->email_verified_at !== null);
         $this->assertTrue($user->email_verified_at !== null);
         $this->assertTrue($cio->email_verified_at !== null);
+        $this->assertTrue($staff->email_verified_at !== null);
+        $this->assertTrue($student->email_verified_at !== null);
 
         $this->assertTrue($admin->hasRole(UserRole::SUPER_ADMIN));
         $this->assertTrue($user->hasRole(UserRole::STUDENT));
@@ -36,6 +42,8 @@ class DemoAccountsSeederTest extends TestCase
         $this->assertFalse($user->hasRole(UserRole::CHECK_IN_OFFICER));
         $this->assertTrue($cio->hasRole(UserRole::STUDENT));
         $this->assertFalse($cio->hasRole(UserRole::SUPER_ADMIN));
+        $this->assertTrue($staff->hasRole(UserRole::STUDENT));
+        $this->assertTrue($student->hasRole(UserRole::STUDENT));
 
         $organization = Organization::where('name', 'CampusEvent Demo Organization')->firstOrFail();
         $this->assertSame('Community', $organization->type);
@@ -45,6 +53,8 @@ class DemoAccountsSeederTest extends TestCase
         $this->assertSame(1, User::where('email', 'admin@campusevent.test')->count());
         $this->assertSame(1, User::where('email', 'user@campusevent.test')->count());
         $this->assertSame(1, User::where('email', 'cio@campusevent.test')->count());
+        $this->assertSame(1, User::where('email', 'staff@campusevent.test')->count());
+        $this->assertSame(1, User::where('email', 'student01@campusevent.test')->count());
         $this->assertSame(1, Organization::where('name', 'CampusEvent Demo Organization')->count());
     }
 
@@ -110,5 +120,35 @@ class DemoAccountsSeederTest extends TestCase
         $this->actingAs($admin)
             ->getJson('/api/v1/reports/events/999999')
             ->assertNotFound();
+    }
+
+    public function test_demo_accounts_are_skipped_outside_local_and_testing(): void
+    {
+        $this->app['env'] = 'production';
+
+        app(DemoAccountsSeeder::class)->run();
+
+        $this->assertDatabaseMissing('users', ['email' => 'admin@campusevent.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'user@campusevent.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'cio@campusevent.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'staff@campusevent.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'student01@campusevent.test']);
+    }
+
+    public function test_demo_accounts_skip_the_operational_database_even_in_local_environment(): void
+    {
+        $originalDatabase = config('database.connections.mysql.database');
+        $this->app['env'] = 'local';
+        config(['database.connections.mysql.database' => 'campusevent']);
+
+        try {
+            app(DemoAccountsSeeder::class)->run();
+        } finally {
+            config(['database.connections.mysql.database' => $originalDatabase]);
+            $this->app['env'] = 'testing';
+        }
+
+        $this->assertDatabaseMissing('users', ['email' => 'admin@campusevent.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'staff@campusevent.test']);
     }
 }

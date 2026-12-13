@@ -112,7 +112,7 @@ const router = createRouter({
     {
       path: '/admin/cio-transfers',
       name: 'admin-cio-transfers',
-      redirect: { name: 'organizations', query: { tab: 'all' } },
+      component: () => import('@/views/organizations/AdminCioTransfersView.vue'),
       meta: { requiresAuth: true, roles: ['SUPER_ADMIN'] },
     },
     {
@@ -266,18 +266,14 @@ router.beforeEach(async (to) => {
     return { name: 'dashboard' }
   }
 
-  if (to.meta.requiresCioOrStaff && !isCio && !auth.isStaff) {
-    return { name: 'dashboard' }
-  }
-
-  if (to.meta.requiresStaff && (!auth.isStaff || isAdmin)) {
-    return { name: 'dashboard' }
-  }
-
   // Operational Staff routes and Staff report access must be backed by at
   // least one assignment that is still ACCEPTED on the server. Fail closed
   // when the context cannot be refreshed instead of exposing a Staff page.
-  if (to.meta.requiresStaff || (to.meta.requiresCioOrStaff && auth.isStaff && !isCio)) {
+  const needsStaffValidation = !isAdmin
+    && !isCio
+    && (to.meta.requiresStaff || to.meta.requiresCioOrStaff)
+
+  if (needsStaffValidation) {
     const { events, status } = await loadAcceptedStaffEvents(auth)
 
     if (status === 'unauthenticated') {
@@ -295,6 +291,14 @@ router.beforeEach(async (to) => {
         return { name: 'dashboard' }
       }
     }
+  }
+
+  if (to.meta.requiresStaff && (isAdmin || isCio || !auth.isStaff)) {
+    return { name: 'dashboard' }
+  }
+
+  if (to.meta.requiresCioOrStaff && !isCio && !auth.isStaff) {
+    return { name: 'dashboard' }
   }
 
   return true

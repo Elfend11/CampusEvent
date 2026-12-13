@@ -14,6 +14,7 @@ const linkTargets = [
   'payment',
   'staff-invitations',
   'staff-organizations',
+  'manage-events',
 ]
 
 export async function mountRoute(component, path, pinia) {

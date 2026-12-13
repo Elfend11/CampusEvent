@@ -77,6 +77,22 @@ class OrganizationManagementTest extends TestCase
         $this->assertFalse($names->contains('Organisasi Lain'));
     }
 
+    public function test_organization_list_exposes_cio_name_without_email(): void
+    {
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $cio = User::factory()->create([
+            'name' => 'Nama CIO',
+            'email' => 'private-cio@example.test',
+        ]);
+        Organization::factory()->create(['cio_user_id' => $cio->id]);
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/organizations')
+            ->assertOk()
+            ->assertJsonPath('data.0.cio.name', 'Nama CIO')
+            ->assertJsonMissingPath('data.0.cio.email');
+    }
+
     public function test_cio_can_update_own_organization(): void
     {
         $organization = Organization::factory()->create(['name' => 'Nama Lama']);

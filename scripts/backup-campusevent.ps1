@@ -4,7 +4,8 @@ param(
     [string]$HostName = '127.0.0.1',
     [string]$Port = '3306',
     [string]$Database = 'campusevent',
-    [string]$Username = 'root'
+    [string]$Username = 'root',
+    [switch]$AllowEmptyPassword
 )
 
 Set-StrictMode -Version Latest
@@ -14,7 +15,7 @@ if (-not (Test-Path -LiteralPath $MysqlDump)) {
     throw "mysqldump not found: $MysqlDump"
 }
 
-if ([string]::IsNullOrWhiteSpace($env:CAMPUSEVENT_DB_PASSWORD)) {
+if ([string]::IsNullOrWhiteSpace($env:CAMPUSEVENT_DB_PASSWORD) -and -not $AllowEmptyPassword) {
     throw 'CAMPUSEVENT_DB_PASSWORD environment variable is required.'
 }
 

@@ -32,15 +32,18 @@ class UserManagementTest extends TestCase
         return $user;
     }
 
-    public function test_super_admin_can_list_users(): void
+    public function test_super_admin_cannot_list_or_view_individual_users(): void
     {
         $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
-        User::factory()->count(3)->create();
+        $user = User::factory()->create();
 
-        $response = $this->actingAs($admin)->getJson('/api/v1/users');
+        $this->actingAs($admin)
+            ->getJson('/api/v1/users')
+            ->assertForbidden();
 
-        $response->assertOk();
-        $this->assertGreaterThanOrEqual(4, count($response->json('data')));
+        $this->actingAs($admin)
+            ->getJson("/api/v1/users/{$user->id}")
+            ->assertForbidden();
     }
 
     public function test_super_admin_cannot_create_user_through_user_management(): void
@@ -67,7 +70,7 @@ class UserManagementTest extends TestCase
             'roles' => ['ORGANIZATION_ADMIN'],
         ]);
 
-        $response->assertStatus(422)->assertJsonValidationErrors('roles.0');
+        $response->assertForbidden();
         $this->assertDatabaseHas('user_roles', [
             'user_id' => $user->id,
             'role' => 'STUDENT',
@@ -83,7 +86,7 @@ class UserManagementTest extends TestCase
             'roles' => ['CHECK_IN_OFFICER'],
         ]);
 
-        $response->assertStatus(422)->assertJsonValidationErrors('roles.0');
+        $response->assertForbidden();
         $this->assertDatabaseHas('user_roles', [
             'user_id' => $user->id,
             'role' => UserRole::STUDENT->value,
@@ -91,6 +94,21 @@ class UserManagementTest extends TestCase
         $this->assertDatabaseMissing('user_roles', [
             'user_id' => $user->id,
             'role' => UserRole::CHECK_IN_OFFICER->value,
+        ]);
+    }
+
+    public function test_super_admin_cannot_change_individual_user_roles(): void
+    {
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $user = $this->userWithRole(UserRole::STUDENT);
+
+        $this->actingAs($admin)
+            ->putJson("/api/v1/users/{$user->id}/roles", ['roles' => ['STUDENT']])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('user_roles', [
+            'user_id' => $user->id,
+            'role' => UserRole::STUDENT->value,
         ]);
     }
 
@@ -109,7 +127,7 @@ class UserManagementTest extends TestCase
         $this->actingAs($organizationAdmin)->getJson('/api/v1/users')->assertForbidden();
     }
 
-    public function test_user_creation_requires_valid_roles(): void
+    public function test_user_creation_is_forbidden_even_for_invalid_payloads(): void
     {
         $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
 
@@ -120,10 +138,11 @@ class UserManagementTest extends TestCase
             'roles' => ['NOT_A_ROLE'],
         ]);
 
-        $response->assertStatus(422)->assertJsonValidationErrors('roles.0');
+        $response->assertForbidden();
+        $this->assertDatabaseMissing('users', ['email' => 'invalid@example.test']);
     }
 
-    public function test_super_admin_cannot_change_user_email_without_d10_workflow(): void
+    public function test_super_admin_cannot_bypass_verified_email_change_through_user_management(): void
     {
         $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $user = $this->userWithRole(UserRole::STUDENT);
@@ -133,8 +152,7 @@ class UserManagementTest extends TestCase
             ->putJson("/api/v1/users/{$user->id}", [
                 'email' => 'direct-change@example.test',
             ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('email');
+            ->assertForbidden();
 
         $this->assertDatabaseHas('users', [
             'id' => $user->id,
@@ -148,12 +166,12 @@ class UserManagementTest extends TestCase
 
         $this->actingAs($admin)
             ->deleteJson("/api/v1/users/{$admin->id}")
-            ->assertStatus(422);
+            ->assertForbidden();
 
         $this->assertDatabaseHas('users', ['id' => $admin->id]);
     }
 
-    public function test_deleting_user_preserves_transaction_and_activity_history(): void
+    public function test_admin_cannot_update_or_delete_individual_user_data(): void
     {
         $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
         $user = $this->userWithRole(UserRole::STUDENT);
@@ -166,10 +184,14 @@ class UserManagementTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->deleteJson("/api/v1/users/{$user->id}")
-            ->assertNoContent();
+            ->putJson("/api/v1/users/{$user->id}", ['name' => 'Changed'])
+            ->assertForbidden();
 
-        $this->assertSoftDeleted('users', ['id' => $user->id]);
+        $this->actingAs($admin)
+            ->deleteJson("/api/v1/users/{$user->id}")
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'name' => $user->name]);
         $this->assertDatabaseHas('user_roles', ['user_id' => $user->id, 'role' => UserRole::STUDENT->value]);
         $this->assertDatabaseHas('registrations', ['id' => $registration->id]);
         $this->assertDatabaseHas('payments', ['id' => $payment->id]);

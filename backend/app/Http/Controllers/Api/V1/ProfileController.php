@@ -15,8 +15,14 @@ class ProfileController extends Controller
 {
     public function show(Request $request): JsonResponse
     {
+        $user = $request->user()->load('roles', 'emailChangeCode');
+
         return response()->json([
-            'data' => new UserResource($request->user()->load('roles')),
+            'data' => new UserResource($user),
+            'email_change' => $user->pending_email === null ? null : [
+                'pending_email' => $user->pending_email,
+                'expires_at' => $user->emailChangeCode?->expires_at?->toIso8601String(),
+            ],
         ]);
     }
 

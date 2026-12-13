@@ -682,17 +682,17 @@ Before declaring the design done, answer every question below. All answers must 
 - [ ] Are there any statistics without a real source (10K+ Users, 99.9% Uptime, etc.)? *(R-17)*
 - [ ] Are there any fictional testimonials (AI avatars, random names or job titles)? *(R-18)*
 - [ ] Were any visual assets (logo, avatar/profile photo, statistics, testimonials, or navigation structure) created without explicit instructions or confirmation, and without an honest placeholder? *(R-23)*
-- [ ] Are there navbar links pointing to sections or pages that do not exist? *(R-24)*
+- [x] Are there navbar links pointing to sections or pages that do not exist? *(R-24)*
 - [ ] Is there any text with contrast below the WCAG AA standard (4.5:1 for normal text, 3:1 for large text)? *(R-25)*
 - [ ] Are there any buttons, dropdowns, or forms that do nothing, with no real behavior and no `// TODO` + visible label? *(R-26)*
 - [ ] Does the UI lack an empty state, loading state, or error state? *(R-27)*
 - [ ] Does the FAQ contain generic questions that are not relevant to the product? *(R-28)*
 - [ ] Can the UI not be navigated by keyboard (Tab, Enter, Escape) or is there no visible focus state? *(R-32)*
-- [ ] Was any feature added by patching source/CSS with an external script instead of writing it in source? *(R-33)*
+- [x] Was any feature added by patching source/CSS with an external script instead of writing it in source? *(R-33)*
 - [ ] If a theme toggle exists, does one mode (light or dark) break styles, fonts, or layout? *(R-34)*
 - [ ] Was the app delivered without being run or built, or without a recorded click-through of every interactive element? *(R-35)*
 - [ ] Are there any fabricated security, compliance, performance, or customer claims? *(R-36)*
-- [ ] Was the design built without direction and not labeled *"draft without direction"* with honest default dials ENERGY 1 / RHYTHM 1 / MOTION 1? *(R-37)*
+- [x] Was the design built without direction and not labeled *"draft without direction"* with honest default dials ENERGY 1 / RHYTHM 1 / MOTION 1? *(R-37)*
 - [ ] Is there any realistically-styled content that was fabricated (testimonials, features, statistics, ghost links, fictional team) without a real source? *(R-38)*
 - [ ] Does any control lack `cursor: pointer`, a native element, an accessible name, or hover/active/disabled states; any field a visible label or image its `alt`; does motion ignore `prefers-reduced-motion` or run longer than 5 seconds without a pause control; does ARIA contradict the native role; or does a whole document lack `lang`, `<title>`, or landmarks, or block zoom? *(R-39)*
 - [ ] Does any media element ship without dimensions, any late content without reserved space, the hero image load lazily or without `fetchpriority="high"`, a third-party script block render in `<head>`, or a performance number get reported that was not measured? *(R-40)*
@@ -746,3 +746,31 @@ All answers must be **no**:
 - [ ] Is there any major visual decision (color, layout, typography, spacing, cards, illustration) whose reason cannot be written in one line? *(R-31)*
 
 If even one answer is **yes** (or **no** in Block 3), do not deliver. Fix it, re-run the gate, and only then ship. Delivery without a clean gate is a failure.
+
+## Stage 2.1 audit log (2026-12-13)
+
+Checked items are limited to evidence available in this session:
+
+- R-24 PASS: every navigation destination used by `AppNavbar` resolves to a registered route; `/admin/cio-transfers` was activated and `admin-cio-transfers` has a guard test.
+- R-33 PASS: the Stage 2.1 features were written in source files and verified by the production build; no external script or CSS patch was used.
+- R-37 PASS: the existing Design Read in `docs/TASKS.md` provides direction, and the new cancellation panel follows the established teal/surface/error treatment rather than a new unlabelled style.
+
+Items requiring full browser click-through, measured contrast, keyboard-only navigation, mobile viewport checks, camera permission, or console/network inspection remain unchecked because those checks were NOT TESTED in this session. This log does not claim a clean global Delivery Gate.
+
+## Stage 2.2 browser UAT log (2026-12-13)
+
+- Browser evidence: VS Code integrated Chromium was used for public discovery, Admin, User, and CIO pages. Staff login was blocked because the accepted account's password was not provided; no password was guessed.
+- R-03 scoped observation: no document-level horizontal overflow was measured on the sampled home, event listing, Admin dashboard, CIO report, and CIO event-edit screens at 360, 390, 768, 1366, and 1440 px. The report table scrolls within its own mobile wrapper. The global item remains unchecked.
+- R-24 scoped observation: tested login, event, Admin transfer review, Staff invitation, organization, report, and event-management destinations resolved or were guarded as expected. This does not certify every link in the application.
+- R-26 scoped observation: the tested mobile navigation opened and closed; the CIO cancellation form exposed a required 10-character reason and prevented an invalid submission. Full click-through remains incomplete.
+- Console/network: the guest auth probe returned expected 401 and cross-organization access returned expected 403 with visible UI feedback. No application exception was observed on sampled normal pages. A router warning resulted from probing nonexistent `/payments`; it is not an application link.
+- No visual redesign or code defect fix was made. Existing event and registration data were not changed. The pending registration-history migration was applied to the local database after preflight; record counts remained unchanged.
+
+The global Delivery Gate remains NOT COMPLETE. Contrast measurement, full keyboard-only navigation, every interactive control, all responsive pages, successful registration cancellation/re-registration, Staff workspace, camera permission, and physical QR remain unchecked or NOT TESTED. See `docs/stage-2-manual-uat.md`.
+
+## Finalization audit log (2026-12-13)
+
+- R-24 scoped PASS: D-10 profile actions call registered API routes; unavailable session-revocation configuration produces an explicit 503 rather than a success-shaped response.
+- Concurrency evidence: `run_cancel.php` passed with 20 workers in an isolated database; final counters, ticket status, and audit count matched the invariants.
+- Security review reported one MEDIUM session-revocation finding; it was fixed with a fail-closed database-session gate and focused regression tests. See `docs/SECURITY-REVIEW.md`.
+- The full Delivery Gate remains NOT COMPLETE. Manual Staff/camera UAT, measured contrast, keyboard-only navigation, full browser/network coverage, staging, and owner/legal approvals remain unresolved; no checklist-wide PASS is claimed.

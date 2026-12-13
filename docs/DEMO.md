@@ -191,3 +191,25 @@ Ini mencakup alur end-to-end, rollback ACID, dan skenario 100/5.
 
 Bukti lokal ini bukan bukti CI. Status CI terverifikasi terakhir ada di
 `docs/PORTFOLIO.md` §12–§13 dan `docs/HARD_PROBLEM.md`.
+
+## 13. Paket UAS lokal (2026-12-13)
+
+Gunakan [`demo/DEMO-GUIDE.md`](demo/DEMO-GUIDE.md) untuk menyiapkan database
+lokal terisolasi, akun fiktif, dan server; [`demo/DEMO-SCRIPT.md`](demo/DEMO-SCRIPT.md)
+untuk alur presentasi; dan [`demo/DEMO-RESULTS.md`](demo/DEMO-RESULTS.md) untuk
+bukti yang benar-benar dijalankan pada 2026-12-13. Data lama di Bagian 12 tetap
+merupakan hasil historis pada 2026-12-05 dan bukan hasil terbaru.
+
+`DemoPresentationSeeder` membuat skenario event berjalan, hampir habis, dan
+terjual habis dengan service aplikasi. Target dibatasi ke MySQL loopback
+`campusevent_demo*` atau database test `campusevent_test*`; jangan gunakan
+database operasional `campusevent`, dan jangan menjalankan `migrate:fresh`,
+`db:wipe`, atau reset untuk menyiapkan demo.
+
+Pengujian konkurensi baru menjalankan kasus lebih ketat: kapasitas 100, 95
+terjual sebelum worker dilepas, lalu 100 permintaan serentak untuk lima tiket.
+Laporan dan 100 hasil permintaan tersimpan ada di
+[`demo/OVERSelling-TEST-REPORT.md`](demo/OVERSelling-TEST-REPORT.md).
+Acceptance lokal dan blocker eksternal dicatat di
+[`FINAL-DEMO-ACCEPTANCE.md`](FINAL-DEMO-ACCEPTANCE.md); ini tidak menyatakan
+staging atau production siap.

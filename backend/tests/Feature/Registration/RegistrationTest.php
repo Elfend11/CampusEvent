@@ -9,12 +9,13 @@ use App\Enums\TicketStatus;
 use App\Enums\UserRole;
 use App\Models\Event;
 use App\Models\Organization;
-use App\Models\OrganizationMember;
 use App\Models\Registration;
 use App\Models\User;
 use App\Models\UserRoleAssignment;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
@@ -32,19 +33,6 @@ class RegistrationTest extends TestCase
     {
         $user = User::factory()->create();
         UserRoleAssignment::create(['user_id' => $user->id, 'role' => $role->value]);
-
-        return $user;
-    }
-
-    private function organizationAdminOf(Organization $organization): User
-    {
-        $user = $this->userWithRole(UserRole::ORGANIZATION_ADMIN);
-
-        OrganizationMember::create([
-            'organization_id' => $organization->id,
-            'user_id' => $user->id,
-            'role' => OrganizationMember::ROLE_ADMIN,
-        ]);
 
         return $user;
     }
@@ -353,12 +341,16 @@ class RegistrationTest extends TestCase
 
         $second = $this->actingAs($student)
             ->postJson('/api/v1/registrations', ['event_id' => $event->id])
-            ->assertOk()
+            ->assertCreated()
             ->assertJsonPath('data.status', RegistrationStatus::PENDING->value);
 
-        $this->assertSame($first->json('data.id'), $second->json('data.id'));
+        $this->assertNotSame($first->json('data.id'), $second->json('data.id'));
+        $this->assertDatabaseHas('registrations', [
+            'id' => $first->json('data.id'),
+            'status' => RegistrationStatus::EXPIRED->value,
+        ]);
         $this->assertSame(1, $event->fresh()->reserved_count);
-        $this->assertSame(1, Registration::count());
+        $this->assertSame(2, Registration::count());
         $this->assertTrue(
             Carbon::parse($second->json('data.expires_at'))->isFuture(),
         );
@@ -404,10 +396,10 @@ class RegistrationTest extends TestCase
         $this->assertSame(RegistrationStatus::PENDING, $registration->fresh()->status);
     }
 
-    public function test_organization_admin_cancellation_releases_pending_quota_once(): void
+    public function test_real_cio_cancellation_releases_pending_quota_once_and_audits_once(): void
     {
-        $organization = Organization::factory()->create();
-        $admin = $this->organizationAdminOf($organization);
+        $cio = $this->userWithRole(UserRole::STUDENT);
+        $organization = Organization::factory()->create(['cio_user_id' => $cio->id]);
         $student = $this->userWithRole(UserRole::STUDENT);
         $event = $this->paidEvent(['organization_id' => $organization->id, 'capacity' => 1]);
         $registration = Registration::factory()->create([
@@ -418,36 +410,50 @@ class RegistrationTest extends TestCase
         ]);
         $event->update(['reserved_count' => 1]);
 
-        $this->actingAs($admin)
-            ->postJson("/api/v1/registrations/{$registration->id}/cancel")
+        $reason = 'Peserta meminta pembatalan reservasi.';
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registration->id}/cancel", ['reason' => $reason])
             ->assertOk()
             ->assertJsonPath('data.status', RegistrationStatus::CANCELLED->value);
 
         $this->assertSame(0, $event->fresh()->reserved_count);
 
-        $this->actingAs($admin)
-            ->postJson("/api/v1/registrations/{$registration->id}/cancel")
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registration->id}/cancel", ['reason' => $reason])
             ->assertOk();
 
         $this->assertSame(0, $event->fresh()->reserved_count);
+        $this->assertDatabaseCount('registration_cancellation_audits', 1);
+        $this->assertDatabaseHas('registration_cancellation_audits', [
+            'registration_id' => $registration->id,
+            'event_id' => $event->id,
+            'actor_id' => $cio->id,
+            'actor_context' => 'CIO',
+            'reason' => $reason,
+        ]);
     }
 
-    public function test_organization_admin_cancellation_of_confirmed_registration_voids_ticket_once(): void
+    public function test_real_cio_cancellation_of_confirmed_registration_voids_ticket_once(): void
     {
-        $organization = Organization::factory()->create();
-        $admin = $this->organizationAdminOf($organization);
+        $cio = $this->userWithRole(UserRole::STUDENT);
+        $organization = Organization::factory()->create(['cio_user_id' => $cio->id]);
         $student = $this->userWithRole(UserRole::STUDENT);
-        $event = $this->freeEvent(['organization_id' => $organization->id]);
+        $event = $this->paidEvent(['organization_id' => $organization->id, 'capacity' => 1]);
 
-        $response = $this->actingAs($student)
+        $reservation = $this->actingAs($student)
             ->postJson('/api/v1/registrations', ['event_id' => $event->id])
             ->assertCreated();
+        $registrationId = $reservation->json('data.id');
+        $paymentId = $reservation->json('data.payment.id');
 
-        $registrationId = $response->json('data.id');
+        $this->actingAs($student)
+            ->postJson("/api/v1/payments/{$paymentId}/simulate", ['success' => true])
+            ->assertOk();
+
         $this->assertSame(1, $event->fresh()->sold_count);
-
-        $this->actingAs($admin)
-            ->postJson("/api/v1/registrations/{$registrationId}/cancel")
+        $reason = 'Peserta tidak dapat mengikuti kegiatan.';
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registrationId}/cancel", ['reason' => $reason])
             ->assertOk()
             ->assertJsonPath('data.status', RegistrationStatus::CANCELLED->value);
 
@@ -456,12 +462,124 @@ class RegistrationTest extends TestCase
             'registration_id' => $registrationId,
             'status' => TicketStatus::VOID->value,
         ]);
+        $this->assertDatabaseHas('payments', [
+            'id' => $paymentId,
+            'status' => PaymentStatus::PAID->value,
+        ]);
 
-        $this->actingAs($admin)
-            ->postJson("/api/v1/registrations/{$registrationId}/cancel")
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registrationId}/cancel", ['reason' => $reason])
             ->assertOk();
 
         $this->assertSame(0, $event->fresh()->sold_count);
+        $this->assertDatabaseCount('registration_cancellation_audits', 1);
+    }
+
+    public function test_expired_registration_is_not_reactivated_by_cancellation(): void
+    {
+        $cio = $this->userWithRole(UserRole::STUDENT);
+        $organization = Organization::factory()->create(['cio_user_id' => $cio->id]);
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $event = $this->paidEvent(['organization_id' => $organization->id, 'capacity' => 1]);
+        $registration = Registration::factory()->expired()->create([
+            'user_id' => $student->id,
+            'event_id' => $event->id,
+        ]);
+
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registration->id}/cancel", [
+                'reason' => 'Percobaan pembatalan registrasi yang sudah kedaluwarsa.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', RegistrationStatus::EXPIRED->value);
+
+        $this->assertSame(RegistrationStatus::EXPIRED, $registration->fresh()->status);
+        $this->assertSame(0, $event->fresh()->reserved_count);
+        $this->assertSame(0, $event->fresh()->sold_count);
+        $this->assertDatabaseCount('registration_cancellation_audits', 0);
+    }
+
+    public function test_cancelled_registration_stays_terminal_and_keeps_ticket_void(): void
+    {
+        $cio = $this->userWithRole(UserRole::STUDENT);
+        $organization = Organization::factory()->create(['cio_user_id' => $cio->id]);
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $event = $this->paidEvent(['organization_id' => $organization->id, 'capacity' => 1]);
+
+        $reservation = $this->actingAs($student)
+            ->postJson('/api/v1/registrations', ['event_id' => $event->id])
+            ->assertCreated();
+        $registrationId = $reservation->json('data.id');
+        $paymentId = $reservation->json('data.payment.id');
+
+        $this->actingAs($student)
+            ->postJson("/api/v1/payments/{$paymentId}/simulate", ['success' => true])
+            ->assertOk();
+
+        $reason = 'Peserta mengundurkan diri dari kegiatan.';
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registrationId}/cancel", ['reason' => $reason])
+            ->assertOk();
+
+        $ticketId = Registration::findOrFail($registrationId)->ticket->id;
+
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registrationId}/cancel", ['reason' => $reason])
+            ->assertOk()
+            ->assertJsonPath('data.status', RegistrationStatus::CANCELLED->value);
+
+        $this->assertSame(RegistrationStatus::CANCELLED, Registration::findOrFail($registrationId)->status);
+        $this->assertSame(0, $event->fresh()->sold_count);
+        $this->assertDatabaseHas('tickets', [
+            'id' => $ticketId,
+            'status' => TicketStatus::VOID->value,
+        ]);
+        $this->assertDatabaseCount('registration_cancellation_audits', 1);
+    }
+
+    public function test_cancellation_audit_cannot_be_updated(): void
+    {
+        $auditId = $this->cancelConfirmedRegistrationForAudit();
+
+        $this->expectException(QueryException::class);
+
+        DB::table('registration_cancellation_audits')
+            ->where('id', $auditId)
+            ->update(['reason' => 'Alasan yang diubah.']);
+    }
+
+    public function test_cancellation_audit_cannot_be_deleted(): void
+    {
+        $auditId = $this->cancelConfirmedRegistrationForAudit();
+
+        $this->expectException(QueryException::class);
+
+        DB::table('registration_cancellation_audits')
+            ->where('id', $auditId)
+            ->delete();
+    }
+
+    private function cancelConfirmedRegistrationForAudit(): int
+    {
+        $cio = $this->userWithRole(UserRole::STUDENT);
+        $organization = Organization::factory()->create(['cio_user_id' => $cio->id]);
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $event = $this->freeEvent(['organization_id' => $organization->id]);
+
+        $registrationId = $this->actingAs($student)
+            ->postJson('/api/v1/registrations', ['event_id' => $event->id])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registrationId}/cancel", [
+                'reason' => 'Pembatalan untuk menguji audit append-only.',
+            ])
+            ->assertOk();
+
+        return (int) DB::table('registration_cancellation_audits')
+            ->where('registration_id', $registrationId)
+            ->value('id');
     }
 
     public function test_student_cannot_cancel_own_registration(): void
@@ -474,15 +592,17 @@ class RegistrationTest extends TestCase
             ->assertCreated();
 
         $this->actingAs($student)
-            ->postJson("/api/v1/registrations/{$response->json('data.id')}/cancel")
+            ->postJson("/api/v1/registrations/{$response->json('data.id')}/cancel", [
+                'reason' => 'Saya tidak dapat hadir.',
+            ])
             ->assertForbidden();
     }
 
-    public function test_organization_admin_cannot_cancel_registration_of_other_organization(): void
+    public function test_cio_cannot_cancel_registration_of_another_organization(): void
     {
-        $own = Organization::factory()->create();
+        $cio = $this->userWithRole(UserRole::STUDENT);
+        $own = Organization::factory()->create(['cio_user_id' => $cio->id]);
         $other = Organization::factory()->create();
-        $admin = $this->organizationAdminOf($own);
         $student = $this->userWithRole(UserRole::STUDENT);
         $event = $this->freeEvent(['organization_id' => $other->id]);
         $registration = Registration::factory()->confirmed()->create([
@@ -490,9 +610,150 @@ class RegistrationTest extends TestCase
             'event_id' => $event->id,
         ]);
 
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registration->id}/cancel", [
+                'reason' => 'Tidak berwenang atas event ini.',
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_admin_can_cancel_only_as_an_audited_exception_with_a_reason(): void
+    {
+        $admin = $this->userWithRole(UserRole::SUPER_ADMIN);
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $event = $this->paidEvent(['capacity' => 1]);
+        $registration = Registration::factory()->create([
+            'user_id' => $student->id,
+            'event_id' => $event->id,
+            'status' => RegistrationStatus::PENDING,
+            'expires_at' => now()->addMinutes(10),
+        ]);
+        $event->update(['reserved_count' => 1]);
+
         $this->actingAs($admin)
             ->postJson("/api/v1/registrations/{$registration->id}/cancel")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('reason');
+
+        $this->assertSame(RegistrationStatus::PENDING, $registration->fresh()->status);
+        $this->assertSame(1, $event->fresh()->reserved_count);
+
+        $reason = 'Pengecualian administratif setelah laporan duplikasi.';
+        $this->actingAs($admin)
+            ->postJson("/api/v1/registrations/{$registration->id}/cancel", ['reason' => $reason])
+            ->assertOk()
+            ->assertJsonPath('data.status', RegistrationStatus::CANCELLED->value);
+
+        $this->assertSame(0, $event->fresh()->reserved_count);
+        $this->assertDatabaseHas('registration_cancellation_audits', [
+            'registration_id' => $registration->id,
+            'event_id' => $event->id,
+            'actor_id' => $admin->id,
+            'actor_context' => 'ADMIN_EXCEPTION',
+            'reason' => $reason,
+        ]);
+    }
+
+    public function test_staff_without_cio_authority_cannot_cancel_registration(): void
+    {
+        $cio = $this->userWithRole(UserRole::STUDENT);
+        $staff = $this->userWithRole(UserRole::STUDENT);
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $organization = Organization::factory()->create(['cio_user_id' => $cio->id]);
+        $event = $this->freeEvent(['organization_id' => $organization->id]);
+        $invitationResponse = $this->actingAs($cio)
+            ->postJson("/api/v1/events/{$event->id}/staff-invitations", [
+                'candidate_email' => $staff->email,
+            ])
+            ->assertCreated();
+
+        $this->actingAs($staff)
+            ->postJson("/api/v1/staff-invitations/{$invitationResponse->json('data.id')}/accept")
+            ->assertOk();
+
+        $registration = Registration::factory()->confirmed()->create([
+            'user_id' => $student->id,
+            'event_id' => $event->id,
+        ]);
+
+        $this->actingAs($staff)
+            ->postJson("/api/v1/registrations/{$registration->id}/cancel", [
+                'reason' => 'Staff tidak boleh membatalkan.',
+            ])
             ->assertForbidden();
+
+        $this->assertDatabaseMissing('registration_cancellation_audits', [
+            'registration_id' => $registration->id,
+        ]);
+    }
+
+    public function test_cancellation_requires_a_nontrivial_reason(): void
+    {
+        $cio = $this->userWithRole(UserRole::STUDENT);
+        $organization = Organization::factory()->create(['cio_user_id' => $cio->id]);
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $event = $this->paidEvent(['organization_id' => $organization->id, 'capacity' => 1]);
+        $registration = Registration::factory()->create([
+            'user_id' => $student->id,
+            'event_id' => $event->id,
+            'status' => RegistrationStatus::PENDING,
+            'expires_at' => now()->addMinutes(10),
+        ]);
+        $event->update(['reserved_count' => 1]);
+
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registration->id}/cancel", ['reason' => ''])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('reason');
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$registration->id}/cancel", ['reason' => 'Singkat'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('reason');
+
+        $this->assertSame(RegistrationStatus::PENDING, $registration->fresh()->status);
+        $this->assertSame(1, $event->fresh()->reserved_count);
+        $this->assertDatabaseCount('registration_cancellation_audits', 0);
+    }
+
+    public function test_cancellation_then_reregistration_creates_new_registration_and_ticket(): void
+    {
+        $cio = $this->userWithRole(UserRole::STUDENT);
+        $organization = Organization::factory()->create(['cio_user_id' => $cio->id]);
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $event = $this->freeEvent(['organization_id' => $organization->id, 'capacity' => 1]);
+
+        $first = $this->actingAs($student)
+            ->postJson('/api/v1/registrations', ['event_id' => $event->id])
+            ->assertCreated();
+        $oldRegistrationId = $first->json('data.id');
+        $oldTicketId = $first->json('data.ticket.id');
+        $oldTicketCode = $first->json('data.ticket.ticket_code');
+        $oldTicketToken = $first->json('data.ticket_token');
+
+        $this->actingAs($cio)
+            ->postJson("/api/v1/registrations/{$oldRegistrationId}/cancel", [
+                'reason' => 'Peserta meminta pembatalan.',
+            ])
+            ->assertOk();
+
+        $second = $this->actingAs($student)
+            ->postJson('/api/v1/registrations', ['event_id' => $event->id])
+            ->assertCreated();
+
+        $this->assertNotSame($oldRegistrationId, $second->json('data.id'));
+        $this->assertNotSame($oldTicketId, $second->json('data.ticket.id'));
+        $this->assertNotSame($oldTicketCode, $second->json('data.ticket.ticket_code'));
+        $this->assertNotSame($oldTicketToken, $second->json('data.ticket_token'));
+        $this->assertDatabaseHas('registrations', [
+            'id' => $oldRegistrationId,
+            'status' => RegistrationStatus::CANCELLED->value,
+        ]);
+        $this->assertDatabaseHas('tickets', [
+            'id' => $oldTicketId,
+            'status' => TicketStatus::VOID->value,
+        ]);
+        $this->assertSame(2, Registration::query()->where('event_id', $event->id)->count());
+        $this->assertSame(1, $event->fresh()->sold_count);
     }
 
     public function test_student_sees_only_own_registrations(): void

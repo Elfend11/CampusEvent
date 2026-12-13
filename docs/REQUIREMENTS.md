@@ -781,11 +781,13 @@ Setiap implementasi harus mengacu pada requirement yang telah ditetapkan. Jika d
 | 1.3 | §3–§10 | Baseline aktor Admin/User/CIO/Staff, pengajuan organisasi, lifecycle CIO/Staff, status organisasi, batas akses Admin, pembatalan registrasi oleh CIO dengan pengecualian Admin ter-audit, migrasi legacy, dan verifikasi perubahan email | Keputusan produk D-01–D-10 yang disetujui |
 | 1.4 | §3–§5 | Klarifikasi identitas pengajuan, histori undangan Staff, registrasi ulang dengan constraint aktif, dan status verifikasi akun legacy | Review dokumentasi Stage 8 |
 | 1.5 | §3–§5 | Memperjelas constraint pending identity, re-invite Staff, re-registration dengan histori, dan kebijakan akun lama; keputusan komunitas dengan nama sama dicatat terbuka | Revisi terbatas Stage 8 |
+| 1.6 | §3, §9 | Menambahkan hasil audit legacy agregat D-08 tanpa mengubah role/ownership; D-10 migration diterapkan pada database lokal setelah backup dan restore tervalidasi | Final blocker resolution 2026-12-13 |
+| 1.7 | §3, §9 | Memperbarui bukti D-08 menjadi inventaris per-record berbasis ID internal; mencatat clean migration replay dan backup/restore terbaru tanpa mengubah data atau keputusan mapping | Final acceptance audit 2026-12-13 |
 
 **Project:** CampusEvent  
 **Document:** REQUIREMENTS.md  
-**Version:** 1.5
-**Status:** Approved Product Scope Baseline; implementation Phase 1–8 synchronized, D-10 and production prerequisites remain open
+**Version:** 1.7
+**Status:** Approved Product Scope Baseline; D-10 applied locally; D-08 per-record audit complete but owner approval and production/staging prerequisites remain open
 
 ---
 

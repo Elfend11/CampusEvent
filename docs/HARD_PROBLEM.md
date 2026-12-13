@@ -80,6 +80,7 @@ processes (not SQLite, not mocks).
 | 20 concurrent check-ins of the same token | `php tests/Concurrency/run_checkin.php` | 1 success, 19 rejected (409); 1 attendance row; ticket `USED` |
 | 10 concurrent `registrations:expire` processes over 5 reservations | `php tests/Concurrency/run_expiry.php` | 5 expired, exactly 5 quota releases, `reserved_count=0`, never negative, 0 tickets |
 | Concurrent registrations vs. capacity updates | `php tests/Concurrency/run_capacity.php` | 40 registrations + 4 capacity updates: e.g. 8 registrations OK, 1 capacity update OK, 35 rejected; final `capacity=8`, `sold_count=8`, `reserved_count=0`; counts vary per run, invariant always held |
+| Exact presentation case: 95 sold, 100 requests for the last 5 | `php tests/Concurrency/run_overselling.php` | MySQL 8.0.30/InnoDB: 5 successful, 95 HTTP 409; final 100 sold, 0 reserved, 100 registrations, 100 participants, 100 active tickets, 0 payments, no duplicate/orphan rows. Full request-level evidence is in `docs/demo/OVERSelling-TEST-REPORT.md`. |
 
 ### ACID rollback evidence (feature tests)
 
@@ -108,6 +109,7 @@ php tests/Concurrency/run_payment.php
 php tests/Concurrency/run_checkin.php
 php tests/Concurrency/run_expiry.php
 php tests/Concurrency/run_capacity.php
+php tests/Concurrency/run_overselling.php
 
 php artisan test
 ```

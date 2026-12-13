@@ -19,6 +19,15 @@ const isCio = computed(() => auth.isCio)
 const isStaff = computed(() => auth.isStaff)
 const isStudent = computed(() => auth.hasRole('STUDENT'))
 
+// Candidates who are not Staff yet still need a discoverable way into their
+// invitation inbox. Keep it in the account menu so it does not become a
+// permanent primary-menu item for every student dashboard. A CIO who is also
+// Staff keeps the CIO menu (CIO context wins), so the account link still needs
+// to cover that combination.
+const showInvitationInbox = computed(
+  () => auth.isAuthenticated && !isAdmin.value && (!isStaff.value || isCio.value),
+)
+
 const menuItems = computed(() => {
   if (!auth.isAuthenticated) {
     return [
@@ -31,6 +40,7 @@ const menuItems = computed(() => {
     return [
       { label: 'Dashboard', to: { name: 'dashboard' } },
       { label: 'Manajemen Organisasi', to: { name: 'organizations' } },
+      { label: 'Review Transfer CIO', to: { name: 'admin-cio-transfers' } },
       { label: 'Profil Admin', to: { name: 'profile' } },
       { label: 'Lihat Situs', to: { name: 'home' } },
     ]
@@ -219,6 +229,14 @@ onBeforeUnmount(() => {
                   <strong>{{ auth.user?.name }}</strong>
                   <span>{{ auth.user?.email }}</span>
                 </div>
+                <RouterLink
+                  v-if="showInvitationInbox"
+                  :to="{ name: 'staff-invitations' }"
+                  class="account-link"
+                  @click="closeMenus"
+                >
+                  Undangan Staff
+                </RouterLink>
                 <button type="button" class="logout-button" @click="logout">Keluar</button>
               </div>
             </Transition>
@@ -268,6 +286,14 @@ onBeforeUnmount(() => {
           <div v-if="auth.isAuthenticated" class="drawer-account">
             <strong>{{ auth.user?.name }}</strong>
             <span>{{ auth.user?.email }}</span>
+            <RouterLink
+              v-if="showInvitationInbox"
+              :to="{ name: 'staff-invitations' }"
+              class="drawer-link"
+              @click="closeMenus"
+            >
+              Undangan Staff
+            </RouterLink>
             <AppButton variant="secondary" block @click="logout">Keluar</AppButton>
           </div>
           <div v-else class="drawer-account">
@@ -402,6 +428,8 @@ onBeforeUnmount(() => {
 .account-head strong,
 .account-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-head span { color: var(--muted); font-size: 0.78rem; }
+.account-link { display: flex; min-height: 44px; align-items: center; padding: 0.5rem 0.7rem; border-radius: var(--radius-sm); color: var(--brand-700); font-size: 0.86rem; font-weight: 700; }
+.account-link:hover { background: var(--brand-50); }
 .logout-button { width: 100%; min-height: 44px; margin-top: 0.35rem; border: 0; background: transparent; color: var(--error); text-align: left; padding: 0.5rem 0.7rem; cursor: pointer; font: inherit; font-weight: 700; }
 
 .menu-toggle {

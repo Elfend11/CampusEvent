@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CheckInController;
 use App\Http\Controllers\Api\V1\CheckInOfficerController;
 use App\Http\Controllers\Api\V1\CioTransferController;
+use App\Http\Controllers\Api\V1\EmailChangeController;
 use App\Http\Controllers\Api\V1\EmailVerificationController;
 use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\OrganizationApplicationController;
@@ -42,6 +43,12 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/profile', [ProfileController::class, 'show']);
         Route::put('/profile', [ProfileController::class, 'update'])->middleware('throttle:10,1,profile-update');
+        Route::post('/profile/email-change', [EmailChangeController::class, 'start'])
+            ->middleware('throttle:5,1');
+        Route::post('/profile/email-change/resend', [EmailChangeController::class, 'resend'])
+            ->middleware('throttle:5,1');
+        Route::post('/profile/email-change/verify', [EmailChangeController::class, 'verify'])
+            ->middleware('throttle:10,1');
 
         Route::get('/registrations', [RegistrationController::class, 'index']);
         Route::post('/registrations', [RegistrationController::class, 'store'])
@@ -127,8 +134,7 @@ Route::prefix('v1')->group(function () {
         Route::put('/organizations/{organization}/members/{user}', [OrganizationController::class, 'updateMember']);
         Route::delete('/organizations/{organization}/members/{user}', [OrganizationController::class, 'removeMember']);
 
-        Route::post('/registrations/{registration}/cancel', [RegistrationController::class, 'cancel'])
-            ->middleware('role:SUPER_ADMIN,ORGANIZATION_ADMIN');
+        Route::post('/registrations/{registration}/cancel', [RegistrationController::class, 'cancel']);
         Route::post('/events', [EventController::class, 'store']);
         Route::put('/events/{event}', [EventController::class, 'update']);
         Route::delete('/events/{event}', [EventController::class, 'destroy']);

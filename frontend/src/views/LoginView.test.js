@@ -72,6 +72,19 @@ describe('LoginView redirects', () => {
     expect(router.currentRoute.value.name).toBe('events')
   })
 
+  it('explains that the previous session expired', async () => {
+    const { wrapper } = await mountLogin('/login?expired=1&redirect=/tickets')
+
+    expect(wrapper.text()).toContain('Sesi Anda berakhir')
+    expect(wrapper.text()).toContain('masuk kembali')
+  })
+
+  it('explains that the email changed and a fresh login is required', async () => {
+    const { wrapper } = await mountLogin('/login?email_changed=1')
+
+    expect(wrapper.text()).toContain('Email berhasil diperbarui. Silakan masuk kembali.')
+  })
+
   it('defaults to the dashboard when no redirect target is provided', async () => {
     api.post.mockResolvedValueOnce({
       data: { data: { id: 3, name: 'Admin', roles: ['SUPER_ADMIN'] } },

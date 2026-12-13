@@ -5,7 +5,7 @@
 **Project Name:** Integrated Campus Event & Ticketing Management System  
 **Document:** Development Roadmap & AI Execution Plan  
 **Version:** 1.7<br>
-**Status:** Approved Product Scope Baseline; Phase 1–8 implemented; D-10 and production readiness remain open<br>
+**Status:** Approved Product Scope Baseline; D-08 per-record audit complete but owner disposition blocked; D-09/D-10 implemented and tested; production readiness remains open<br>
 **Development Strategy:** Sequential Task Execution  
 **Primary Objective:** Membangun sistem manajemen event dan tiket kampus secara bertahap, terstruktur, teruji, dan sesuai dengan seluruh dokumentasi proyek.
 
@@ -341,7 +341,7 @@ Bukti Phase 02:
 
 **Objective:** Membangun autentikasi dan pembatasan hak akses pengguna.
 
-**Status desain saat ini:** Task di bawah mencatat pekerjaan historis. Pemetaan target adalah Admin platform → `SUPER_ADMIN`; User → akun umum (signup teknis saat ini menggunakan `STUDENT`); CIO → relasi pengelolaan organisasi; Staff → assignment event `ACCEPTED`. `ORGANIZATION_ADMIN` tidak otomatis menjadi CIO dan `CHECK_IN_OFFICER` tidak otomatis menjadi Staff. Pemetaan record akun lama berstatus **BLOCKED** sampai database aktual diaudit.
+**Status desain saat ini:** Task di bawah mencatat pekerjaan historis. Pemetaan target adalah Admin platform → `SUPER_ADMIN`; User → akun umum (signup teknis saat ini menggunakan `STUDENT`); CIO → relasi pengelolaan organisasi; Staff → assignment event `ACCEPTED`. `ORGANIZATION_ADMIN` tidak otomatis menjadi CIO dan `CHECK_IN_OFFICER` tidak otomatis menjadi Staff. Audit per-record database aktual selesai tanpa perubahan data; perubahan role/ownership tetap **BLOCKED** sampai pemilik mengonfirmasi bukti dan disposisi. Lihat [`FINAL-ACCEPTANCE-REPORT.md`](./FINAL-ACCEPTANCE-REPORT.md).
 
 ### Tasks
 
@@ -1301,6 +1301,8 @@ Status phase berikut diperbarui berdasarkan implementasi dan bukti pengujian. Ph
 
 **Catatan terbuka:** D-05 belum menetapkan masa berlaku atau mekanisme penarikan request. Request yang menunggu calon tetap aktif sampai calon menerima/menolak. Recovery hanya dapat digunakan untuk organisasi dengan CIO yang sudah ditetapkan secara sah; organisasi legacy tanpa CIO tetap menunggu review D-08. Notifikasi otomatis kepada calon belum dibuat; calon mengakses inbox transfer setelah menerima informasi dari pemohon/Admin.
 
+**Pembaruan Stage 2.1 (2026-12-13):** route `/admin/cio-transfers` yang sebelumnya hanya redirect kini memuat `AdminCioTransfersView` dengan guard `SUPER_ADMIN`, dan menu Admin `Review Transfer CIO` ditambahkan. Fitur review serta recovery Admin tidak dihapus. Route guard dan view diuji.
+
 ## PHASE 17 — EVENT STAFF INVITATION LIFECYCLE (D-06)
 
 **Status:** COMPLETED (2026-12-12)
@@ -1330,6 +1332,8 @@ Status phase berikut diperbarui berdasarkan implementasi dan bukti pengujian. Ph
 
 **Verification:** Backend suite 232 tests / 1,332 assertions lulus; frontend 56 tests lulus; production build lulus; Pint untuk file Phase 5 yang disentuh dan `git diff --check` lulus. Pemeriksaan Pint seluruh backend masih menandai sepuluh file yang tidak terkait.
 
+**Pembaruan Stage 2.1 (2026-12-13):** kandidat undangan kini menemukan inbox melalui link `Undangan Staff` pada account menu (User/CIO) atau primary navigation (Staff). `/staff/invitations` hanya membutuhkan autentikasi, sedangkan route operasional Staff tetap memerlukan assignment `ACCEPTED` dan guard fail-closed. `AppNavbar.test.js` dan `guards.test.js` mencakup discoverability serta pembatasan akses.
+
 ## PHASE 6 — SECURITY HARDENING & REGRESSION
 
 **Status:** COMPLETED WITH DOCUMENTED RESIDUAL RISK (2026-12-12)
@@ -1346,10 +1350,10 @@ Status phase berikut diperbarui berdasarkan implementasi dan bukti pengujian. Ph
 
 ### Residual risks
 
-- Workflow perubahan email D-10 belum tersedia. Implementasi penuh tetap membutuhkan desain state pending, verifikasi OTP pada alamat baru, notifikasi ke email lama, dan evaluasi migration; buat serta verifikasi backup sebelum migration apa pun.
+- D-10 workflow code is implemented and tested on the dedicated test database. Applying its additive migration to the operational local database remains pending a current backup and schema-impact approval.
 - Advisory npm moderat tetap ada hanya pada dependency pengujian/dev. npm tidak menyediakan perbaikan dalam rentang versi sekarang; evaluasi upgrade/downgrade `@vue/test-utils` dan kompatibilitasnya sebelum mengubah lockfile.
 - Halaman legacy pengelolaan petugas masih mengarah ke endpoint yang tidak tersedia. Tidak ada bypass otorisasi yang ditemukan; halaman tersebut belum diselaraskan karena role legacy tidak boleh otomatis menjadi Staff.
-- Penghapusan massal sesi diimplementasikan untuk konfigurasi session database. Driver session alternatif belum diuji pada konfigurasi deployment.
+- Email change fails closed unless all sessions can be revoked using the database session table on the application's default database connection.
 - Pemeriksaan Pint seluruh backend masih melaporkan sepuluh file yang tidak terkait dengan perubahan Phase 6.
 
 **Verifikasi akhir:** Backend **235 tests / 1.362 assertions lulus** pada `campusevent_test`; frontend **56 tests lulus**; production build lulus; Pint pada file Phase 6 lulus; `composer audit` tidak menemukan advisory; `npm audit --omit=dev` tidak menemukan vulnerability; `git diff --check` lulus. Full `npm audit` tetap melaporkan 5 advisory moderat dev-only seperti dicatat di atas.
@@ -1366,7 +1370,7 @@ Status phase berikut diperbarui berdasarkan implementasi dan bukti pengujian. Ph
 - Komponen `OfficerLayout`, dashboard Officer legacy, halaman pengelolaan petugas legacy, pendaftaran Officer legacy, dan halaman pengajuan Officer legacy dihapus dari frontend.
 - Navigasi kontekstual sekarang memisahkan User, CIO, Staff, dan Admin berdasarkan `cio_organizations`, `staff_events`, dan role platform.
 - Route laporan event Staff memverifikasi event assignment aktif melalui `/staff/events` sebelum membuka URL langsung.
-- Profil mendukung pembaruan nama dan password dengan password saat ini; perubahan email tetap ditolak sampai OTP D-10 tersedia.
+- Profil mendukung pembaruan nama/password dan verified email change; email tetap tidak berubah sampai OTP diterima.
 - Workflow Staff, transfer CIO, pengajuan organisasi, dan review Admin tetap menggunakan halaman/backend yang sudah ada.
 
 ### Validasi
@@ -1452,13 +1456,13 @@ Status phase berikut diperbarui berdasarkan implementasi dan bukti pengujian. Ph
   accepted Staff invitation assignment.
 - API smoke UAT: demo Admin, Student, and CIO login contexts verified.
 
-### Security
+### Security (historical snapshot: 2026-12-12)
 
 - CIO email removed from organization metadata resource.
-- Admin user-management endpoint prohibits direct email mutation until D-10
-  workflow is implemented.
-- D-10 remains NOT IMPLEMENTED: pending-email state, OTP generation/verification,
-  old-email notification, and session/token revocation are not complete.
+- Admin user-management endpoint prohibits individual user listing, creation,
+  update, role changes, and deletion.
+- At this snapshot, D-10 was not implemented; see the 2026-12-13 finalization
+  status below for subsequent implementation and verification.
 - NPM full audit retains 5 moderate dev/test advisories.
 
 ### Blocked requirements
@@ -1527,7 +1531,7 @@ prompt historis yang diberi label eksplisit.
 
 ## PHASE 18 — AUTHORIZED REGISTRATION CANCELLATION (D-07)
 
-**Status:** NOT STARTED
+**Status:** COMPLETED (2026-12-13)
 **Dependency:** Phase 12 dan Phase 15.
 
 ### Task 18.1 — Implement Scoped Cancellation
@@ -1542,18 +1546,47 @@ prompt historis yang diberi label eksplisit.
 - Pertahankan transaksi, `SELECT FOR UPDATE`, expiry 10 menit, idempotency, inventory counter, dan perlindungan overselling.
 
 **Acceptance Criteria:**
-- [ ] Otorisasi memeriksa kepemilikan organisasi atau hak pengecualian Admin.
-- [ ] Alasan pembatalan tercatat; akses Admin menghasilkan audit trail lengkap.
-- [ ] Pembatalan `PENDING` melepaskan reserved counter tepat satu kali.
-- [ ] Pembatalan `CONFIRMED` melepas sold counter, mempertahankan payment history, dan men-void tiket.
-- [ ] Re-registration setelah `CANCELLED`/`EXPIRED` menghasilkan row baru tanpa mengaktifkan row terminal atau ticket `VOID` lama.
-- [ ] Migration mempertahankan semua histori dan memungkinkan beberapa row terminal tetapi hanya satu row aktif per event/User.
-- [ ] Test mengonfirmasi tidak ada kuota negatif, pelepasan ganda, atau akses lintas organisasi.
+- [x] Otorisasi memeriksa kepemilikan organisasi atau hak pengecualian Admin.
+- [x] Alasan pembatalan tercatat; akses Admin menghasilkan audit trail lengkap.
+- [x] Pembatalan `PENDING` melepaskan reserved counter tepat satu kali.
+- [x] Pembatalan `CONFIRMED` melepas sold counter, mempertahankan payment history, dan men-void tiket.
+- [x] Re-registration setelah `CANCELLED`/`EXPIRED` menghasilkan row baru tanpa mengaktifkan row terminal atau ticket `VOID` lama.
+- [x] Migration mempertahankan semua histori dan memungkinkan beberapa row terminal tetapi hanya satu row aktif per event/User.
+- [x] Test mengonfirmasi tidak ada kuota negatif, pelepasan ganda, atau akses lintas organisasi.
+
+**Implementasi Stage 2.1:**
+
+- `RegistrationPolicy::cancel()` memakai `organizations.cio_user_id` atau `SUPER_ADMIN`; role sintetis `ORGANIZATION_ADMIN` dihapus dari syarat pembatalan.
+- `CancelRegistrationRequest` mewajibkan alasan 10-1000 karakter.
+- `RegistrationService::cancel()` mengunci event, registrasi, payment, dan ticket; status terminal early-return tanpa mutasi; audit ditulis hanya saat pembatalan nyata.
+- `RegistrationCancellationAudit` dan migration `2026_12_13_100000_support_registration_history_and_cancellation_audits.php` menyediakan audit append-only serta generated `active_user_id` dengan unique `(event_id, active_user_id)`.
+- `ReportView.vue` menyediakan konfirmasi, alasan, loading, dan feedback sukses/gagal untuk CIO.
+
+**Verification:** `RegistrationTest` 30 passed (159 assertions); `EdgeCaseFlowTest` 5 passed (51 assertions); historical full backend 250 passed (1472 assertions); historical frontend 20 files / 127 tests; build 421 modules; Pint passed. Finalization `run_cancel.php` passed with 20 workers, counters `0/0`, ticket `VOID`, and one audit; see the current finalization report for the latest full-suite results.
 
 ## PHASE 19 — VERIFIED LEGACY DATA MAPPING (D-08)
 
-**Status:** BLOCKED
+**Status:** AUDIT COMPLETE; PER-RECORD MAPPING BLOCKED PENDING OWNER APPROVAL
 **Dependency:** Phase 15 dan verifikasi database aktual.
+
+**Read-only audit evidence (2026-12-13):** 9 active users and 9 valid role
+assignments (`SUPER_ADMIN` 3, `STUDENT` 5, `CHECK_IN_OFFICER` 1); 0 invalid
+role references, duplicate role pairs, duplicate case-insensitive emails, or
+users without roles. There are 3 organizations: 1 valid CIO FK with a matching
+membership and 2 organizations without a CIO. One valid organization membership,
+one valid `ACCEPTED` event-officer assignment, one accepted Staff invitation with
+two valid assignment-history rows, and one approved legacy check-in application
+with one valid organization-officer link were found. There are 0 duplicate
+assignment pairs, 0 core relationship orphans, 0 organization applications, and
+0 CIO transfer requests/history. `ORGANIZATION_ADMIN` has 0 assignments. The
+accepted event assignment belongs to a `STUDENT` and grants Staff context
+through that assignment only;
+the role was not changed. The `CHECK_IN_OFFICER` account was not mapped to Staff.
+Two organizations need owner evidence; the legacy check-in identity needs owner
+disposition. `email_verified_at` is set for all 9 users; 0 users have a pending
+email change, and both OTP tables have 0 rows and 0 orphan references. This is a
+database snapshot only, not a blanket legacy-verification policy. No role,
+account, or ownership data was changed.
 
 ### Task 19.1 — Inventory and Map Legacy Accounts Additively
 
@@ -1572,7 +1605,7 @@ prompt historis yang diberi label eksplisit.
 
 ## PHASE 20 — ADMIN PLATFORM DATA BOUNDARIES (D-09)
 
-**Status:** NOT STARTED
+**Status:** IMPLEMENTED; targeted feature tests pass
 **Dependency:** Phase 12 dan Phase 15.
 
 ### Task 20.1 — Enforce Admin Aggregate-Only Access
@@ -1582,14 +1615,14 @@ prompt historis yang diberi label eksplisit.
 - Jika akses audit khusus diperlukan, wajibkan alasan, ruang lingkup, aktor, waktu, dan catatan akses.
 
 **Acceptance Criteria:**
-- [ ] Endpoint Admin mengembalikan agregat yang disetujui tanpa data peserta/check-in individu.
-- [ ] Perubahan ID organisasi/event tidak memperluas akses.
-- [ ] Akses audit khusus tercatat lengkap dan terbatasi.
-- [ ] Feature tests mencakup endpoint baca serta operasi tulis terkait.
+- [x] Endpoint Admin yang dahulu mengekspos pengelolaan akun individual mengembalikan 403; data profil sendiri tetap tersedia.
+- [x] Endpoint keputusan platform yang sudah tersedia tetap terikat ke middleware `SUPER_ADMIN` dan konteks objek terkait.
+- [x] Akses audit individual tidak ditambahkan; tidak ada jalur pengecualian yang membuka data personal secara default.
+- [x] Feature tests mencakup endpoint baca dan operasi tulis terkait, termasuk payload valid dan tidak valid.
 
 ## PHASE 21 — VERIFIED EMAIL CHANGE (D-10)
 
-**Status:** NOT STARTED
+**Status:** IMPLEMENTED; OPERATIONAL LOCAL MIGRATION APPLIED; STAGING SMTP BLOCKED
 **Dependency:** Tidak ada.
 
 ### Task 21.1 — Verify New Email Before Atomic Change
@@ -1600,11 +1633,34 @@ prompt historis yang diberi label eksplisit.
 - Akun lama yang telah dinyatakan terverifikasi berdasarkan backfill/kebijakan disetujui tetap dapat login tanpa OTP ulang; status record aktual menunggu audit database. Akun baru tetap wajib OTP.
 
 **Acceptance Criteria:**
-- [ ] OTP salah, expired, atau terlalu sering dicoba tidak mengubah email akun.
-- [ ] Email baru diverifikasi sebelum email lama diganti.
-- [ ] Perubahan email atomik dan email lama mendapat notifikasi.
-- [ ] Sesi lain dicabut atau pengguna wajib login ulang.
-- [ ] Test mencakup OTP, expiry, rate limit, atomicity, dan session handling.
+- [x] OTP salah, expired, atau terlalu sering dicoba tidak mengubah email akun.
+- [x] Email lama tetap aktif sampai OTP email baru terverifikasi.
+- [x] Perubahan email terjadi dalam transaksi dan alamat lama menerima notifikasi best-effort dengan status eksplisit.
+- [x] Token API dan seluruh sesi database dicabut; request aktif diminta login ulang. Workflow menolak start/verify jika driver atau tabel sesi tidak mendukung pencabutan menyeluruh.
+- [x] Test mencakup OTP, expiry, cooldown, batas percobaan, reservasi email, notifikasi, token/session revocation, dan konfigurasi sesi yang tidak didukung.
+
+**Operational evidence (2026-12-13):** Migration
+`2026_12_13_110000_add_verified_email_change_support.php` is `Ran` on local
+`campusevent` after a verified pre-migration backup/restore and schema-impact
+review. A post-migration backup/restore also passed. Focused
+`EmailChangeTest`: 9 passed (82 assertions); backend suite: 261 passed
+(1,551 assertions). This is not a staging or production run. SMTP delivery and
+the real account flow remain unverified externally.
+
+## FINALIZATION STATUS — 2026-12-13
+
+Current evidence and release blockers are recorded in
+[`final-project-status.md`](./final-project-status.md),
+[`SECURITY-REVIEW.md`](./SECURITY-REVIEW.md), and
+[`PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md).
+
+- D-08 aggregate inventory is complete and **PASS**; per-record mapping remains
+  **BLOCKED** pending owner evidence and approval.
+- D-09 is implemented for individual user-management routes; they deny all operations with 403.
+- D-10 migration is applied locally after verified backup/restore; focused and full backend tests pass. Staging SMTP and production configuration are not verified.
+- Latest post-D-10 backup/restore passed. Full backend: 261 tests / 1,551 assertions; full frontend: 21 files / 129 tests; build: 421 modules. Composer and production npm audits are clean; full npm audit retains five moderate dev/test advisories.
+- Process-level cancellation concurrency passed previously (20 workers) and was not repeated because D-07 code was unchanged.
+- Production remains **NOT READY**: no staging/deployment rehearsal, legal/privacy approval, or production secrets/configuration was available.
 
 ---
 
@@ -1873,7 +1929,7 @@ Catatan:
 
 ### Tahap 2 — Penyempurnaan UI/UX
 
-Status: **AWAITING USER REVIEW**. Implementasi frontend telah disinkronkan; verifikasi visual/e2e pada route berotorisasi dilakukan pada 2026-12-02 dan dicatat di [`ui-ux-checkpoint.md`](./ui-ux-checkpoint.md). Persetujuan manusia atas hasil visual tetap diperlukan.
+Status: **FUNCTIONAL ACCEPTED; MANUAL UAT PARTIAL**. Implementasi frontend telah disinkronkan; verifikasi visual/e2e pada route berotorisasi dilakukan pada 2026-12-02 dan dicatat di [`ui-ux-checkpoint.md`](./ui-ux-checkpoint.md). Validasi Stage 2 dan remediasi Stage 2.1 pada 2026-12-13 dicatat di [`stage-2-validation.md`](./stage-2-validation.md) dan [`stage-2-acceptance.md`](./stage-2-acceptance.md). Browser UAT Stage 2.2 parsial pada 2026-12-13 menguji Admin, User, CIO, alur baca, batas akses, responsive viewport sampel, dan validasi UI pembatalan. Staff login, lifecycle registrasi/pembatalan sukses, kamera/QR, dan full visual/network masih BLOCKED atau NOT TESTED; lihat [`stage-2-manual-uat.md`](./stage-2-manual-uat.md). Stage 2.2 belum diterima.
 
 **Design Read:** CampusEvent adalah platform penemuan event kampus. Pertahankan teal utama `#0F766E`, teal gelap `#115E59`, aksen `#14B8A6`, latar `#F8FAFC`, surface `#FFFFFF`, teks `#0F172A`, teks sekunder `#64748B`, dan border `#E2E8F0`. Gunakan Inter yang sudah ada, navigasi mahasiswa yang ringkas, dashboard admin bergaya SaaS, ritme halaman yang bervariasi, serta kepadatan sesuai konteks. Antislop diterapkan selama implementasi: hindari statistik/klaim rekaan, pola template berulang, ikon dekoratif berlebihan, em dash pada UI, dan target sentuh di bawah 44 px.
 

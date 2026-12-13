@@ -15,11 +15,15 @@ const email = ref('')
 const password = ref('')
 const error = ref(null)
 const notice = ref(
-  route.query.verified === '1'
-    ? route.query.type === 'officer'
-      ? 'Email berhasil diverifikasi. Pendaftaran Check-in Officer Anda menunggu verifikasi admin platform.'
-      : 'Email berhasil diverifikasi. Silakan login.'
-    : null,
+  route.query.email_changed === '1'
+    ? 'Email berhasil diperbarui. Silakan masuk kembali.'
+    : route.query.expired === '1'
+    ? 'Sesi Anda berakhir. Silakan masuk kembali untuk melanjutkan.'
+    : route.query.verified === '1'
+      ? route.query.type === 'officer'
+        ? 'Email berhasil diverifikasi. Pendaftaran Check-in Officer Anda menunggu verifikasi admin platform.'
+        : 'Email berhasil diverifikasi. Silakan login.'
+      : null,
 )
 const unverifiedEmail = ref(null)
 const submitting = ref(false)

@@ -8,6 +8,7 @@ export const useAuthStore = defineStore('auth', {
     user: null,
     loading: false,
     initialized: false,
+    sessionExpired: false,
   }),
   getters: {
     isAuthenticated: (state) => state.user !== null,
@@ -24,6 +25,7 @@ export const useAuthStore = defineStore('auth', {
       try {
         const { data } = await api.get('/auth/user')
         this.user = data.data
+        this.sessionExpired = false
       } catch (error) {
         if (error.response?.status !== 401) {
           console.error('Gagal memuat sesi pengguna.', error)
@@ -42,6 +44,7 @@ export const useAuthStore = defineStore('auth', {
       const { data } = await api.post('/auth/login', credentials)
       this.user = data.data
       this.initialized = true
+      this.sessionExpired = false
 
       return data.data
     },
@@ -74,11 +77,26 @@ export const useAuthStore = defineStore('auth', {
 
     async logout() {
       try {
-        await api.post('/auth/logout')
+        // Logout owns its own redirect (always home), so a 401 here must not
+        // also trigger the global expired-session redirect.
+        await api.post('/auth/logout', undefined, { skipAuthRedirect: true })
       } finally {
         this.user = null
         this.initialized = true
+        this.sessionExpired = false
       }
+    },
+
+    handleSessionExpired() {
+      if (this.user === null) {
+        return false
+      }
+
+      this.user = null
+      this.initialized = true
+      this.sessionExpired = true
+
+      return true
     },
 
     async updateProfile(payload) {
@@ -89,6 +107,7 @@ export const useAuthStore = defineStore('auth', {
 
     clear() {
       this.user = null
+      this.sessionExpired = false
     },
   },
 })

@@ -158,6 +158,26 @@ class ReportTest extends TestCase
         $this->assertSame($ticket->id, $ticket->fresh()->id);
     }
 
+    public function test_student_dashboard_hides_events_from_inactive_organizations(): void
+    {
+        $activeOrganization = Organization::factory()->create();
+        $inactiveOrganization = Organization::factory()->create([
+            'status' => Organization::STATUS_INACTIVE,
+        ]);
+
+        $visibleEvent = $this->publishedEvent($activeOrganization);
+        $this->publishedEvent($inactiveOrganization);
+
+        $student = $this->userWithRole(UserRole::STUDENT);
+
+        $this->actingAs($student)
+            ->getJson('/api/v1/reports/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.student.available_events_count', 1)
+            ->assertJsonCount(1, 'data.student.upcoming_events')
+            ->assertJsonPath('data.student.upcoming_events.0.id', $visibleEvent->id);
+    }
+
     public function test_officer_dashboard_lists_assigned_events_and_check_ins(): void
     {
         $organization = Organization::factory()->create();
