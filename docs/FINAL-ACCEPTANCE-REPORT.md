@@ -134,3 +134,58 @@ No deployment was performed. No operational user, role, organization, event, reg
   changed during this continuation.
 
 Related records: [`final-project-status.md`](./final-project-status.md), [`SECURITY-REVIEW.md`](./SECURITY-REVIEW.md), [`PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md), [`DEPLOYMENT.md`](./DEPLOYMENT.md), [`REQUIREMENTS.md`](./REQUIREMENTS.md), [`ARCHITECTURE.md`](./ARCHITECTURE.md), [`RULES.md`](./RULES.md), [`TASKS.md`](./TASKS.md), [`stage-2-manual-uat.md`](./stage-2-manual-uat.md), and [`stage-2-acceptance.md`](./stage-2-acceptance.md).
+
+## Continuation 2026-12-17: advisory remediation and HTTP concurrency
+
+**Repository state:** branch `checkpoint/pre-stage2-2026-12-12`, HEAD `241b51b`, with uncommitted
+working-tree changes. No commit, push, merge, deployment, or operational-data mutation was
+performed.
+
+### Composer advisory remediation
+
+The working tree already contained a patch-level `backend/composer.lock` update from the prior
+session. The audit was re-read with `composer audit --locked --format=json` and returned
+`{"advisories":[],"abandoned":[]}`. `composer validate --strict` returned valid. The lockfile
+changes were limited to Guzzle and Symfony patch releases: `guzzlehttp/guzzle` 7.18.0 → 7.19.1,
+`guzzlehttp/psr7` 2.13.7 → 2.13.8, and `symfony/error-handler`, `symfony/http-foundation`,
+`symfony/http-kernel`, `symfony/mailer`, `symfony/mime`, `symfony/routing` 7.4.26 → 7.4.27.
+`composer.json` was not changed; no major upgrade, `--force`, `--ignore`, or audit bypass was used.
+
+### HTTP concurrency result
+
+`php tests/Concurrency/run_http_overselling.php` passed against MySQL 8.0.30/InnoDB through 16
+real local Laravel PHP servers and 100 distinct student Sanctum tokens.
+
+| Metric | Target | Actual |
+|---|---:|---:|
+| HTTP requests | 100 | 100 |
+| Successful registrations (HTTP 201) | 5 | 5 |
+| Quota rejections (HTTP 409) | 95 | 95 |
+| Unexpected responses | 0 | 0 |
+| Connection failures | 0 | 0 |
+| Final sold | 100 | 100 |
+| Final reserved | 0 | 0 |
+| Final available | 0 | 0 |
+| Duplicate / orphan rows | 0 / 0 | 0 / 0 |
+
+The request concurrency window was 2.304 seconds. The runner verified that all 16 HTTP servers
+stopped and its uniquely named `campusevent_http_test_*` database was removed. Evidence:
+`backend/storage/app/concurrency/http-overselling-20261217-045204-3f980100.json`. No test
+databases or temporary server processes remained after the run. One earlier attempt failed
+during runner setup because `curl_multi_setopt()` returns a boolean; it is not counted as a pass.
+
+### Actual validation results (2026-12-17)
+
+| Check | Actual result |
+|---|---|
+| `php artisan test` | **PASS**, 270 tests / 1,617 assertions |
+| `composer validate --strict` | **PASS**, valid |
+| `composer audit --locked` | **PASS**, 0 advisories |
+| `vendor/bin/pint --test` | **PASS** |
+| `npm test` | **PASS**, 21 files / 133 tests |
+| `npm run build` | **PASS**, 421 modules transformed |
+| HTTP concurrency runner | **PASS**, 5 × HTTP 201, 95 × HTTP 409, 0 unexpected/connection failures |
+| `git diff --check` | **PASS**, with normal Windows LF-to-CRLF working-copy warnings only |
+
+The prior acceptance decision and external blockers above remain unchanged. The full `npm audit`
+dev/test advisories are unchanged; this continuation did not modify npm dependencies.

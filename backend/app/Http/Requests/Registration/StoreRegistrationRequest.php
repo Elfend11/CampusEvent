@@ -18,6 +18,7 @@ class StoreRegistrationRequest extends FormRequest
     {
         return [
             'event_id' => ['required', 'integer', 'exists:events,id'],
+            'ticket_type_id' => ['prohibited'],
         ];
     }
 }

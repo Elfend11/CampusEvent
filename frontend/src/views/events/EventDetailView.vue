@@ -109,6 +109,32 @@ const registrationClosedReason = computed(() => {
   return null
 })
 
+function eventLoadErrorMessage(err) {
+  const status = err.response?.status
+
+  if (status === 401) {
+    return 'Sesi Anda tidak valid. Silakan masuk kembali untuk melanjutkan.'
+  }
+
+  if (status === 403) {
+    return 'Anda tidak memiliki izin untuk melihat event ini.'
+  }
+
+  if (status === 404) {
+    return 'Event tidak ditemukan atau tidak tersedia.'
+  }
+
+  if (status === 409) {
+    return 'Informasi event berubah. Muat ulang halaman untuk mencoba lagi.'
+  }
+
+  if (status >= 500) {
+    return 'Event belum dapat dimuat. Silakan coba lagi.'
+  }
+
+  return err.response?.data?.message ?? 'Event tidak ditemukan.'
+}
+
 async function load(options = {}) {
   const silent = options?.silent === true
 
@@ -123,7 +149,7 @@ async function load(options = {}) {
     event.value = data.data
   } catch (err) {
     if (!silent) {
-      error.value = err.response?.data?.message ?? 'Event tidak ditemukan.'
+      error.value = eventLoadErrorMessage(err)
     }
   } finally {
     if (!silent) {
@@ -169,9 +195,20 @@ function parseRegistrationError(err) {
     return { type: 'SOLD_OUT', message: backendMessage }
   }
 
+  const statusMessages = {
+    401: 'Sesi Anda berakhir. Silakan masuk kembali untuk mendaftar.',
+    403: 'Akun Anda tidak memiliki izin untuk mendaftar pada event ini.',
+    404: 'Event tidak ditemukan atau tidak tersedia untuk pendaftaran.',
+    409: 'Status pendaftaran berubah. Muat ulang halaman sebelum mencoba lagi.',
+  }
+
   return {
     type: status === 409 ? 'CONFLICT' : 'ERROR',
-    message: backendMessage || firstValidationMessage(data?.errors) || fallback,
+    message:
+      backendMessage ||
+      firstValidationMessage(data?.errors) ||
+      statusMessages[status] ||
+      fallback,
   }
 }
 
@@ -189,9 +226,12 @@ async function loadRegistration() {
     registration.value = data.data[0] ?? null
   } catch (err) {
     registration.value = null
-    registrationError.value =
-      err.response?.data?.message ??
-      'Status pendaftaran Anda belum dapat dimuat. Muat ulang halaman untuk mencoba lagi.'
+    registrationError.value = err.response?.status === 401
+      ? 'Sesi Anda berakhir. Silakan masuk kembali untuk melihat status pendaftaran.'
+      : err.response?.status === 403
+        ? 'Anda tidak memiliki izin untuk melihat status pendaftaran ini.'
+        : err.response?.data?.message ??
+          'Status pendaftaran Anda belum dapat dimuat. Muat ulang halaman untuk mencoba lagi.'
   }
 }
 

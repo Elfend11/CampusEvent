@@ -271,6 +271,38 @@ class EventManagementTest extends TestCase
         $this->getJson("/api/v1/events/{$event->id}")->assertForbidden();
     }
 
+    public function test_public_event_id_resolves_only_to_that_public_event(): void
+    {
+        $organization = Organization::factory()->create();
+        $first = Event::factory()->create([
+            'organization_id' => $organization->id,
+            'title' => 'Event Pertama',
+            'status' => EventStatus::PUBLISHED,
+        ]);
+        $second = Event::factory()->create([
+            'organization_id' => $organization->id,
+            'title' => 'Event Kedua',
+            'status' => EventStatus::PUBLISHED,
+        ]);
+
+        $this->getJson("/api/v1/events/{$second->id}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $second->id)
+            ->assertJsonPath('data.title', 'Event Kedua')
+            ->assertJsonMissing(['title' => 'Event Pertama']);
+
+        $this->assertSame(EventStatus::PUBLISHED, $first->fresh()->status);
+    }
+
+    public function test_guest_cannot_view_closed_or_cancelled_events(): void
+    {
+        foreach ([EventStatus::CLOSED, EventStatus::CANCELLED] as $status) {
+            $event = Event::factory()->create(['status' => $status]);
+
+            $this->getJson("/api/v1/events/{$event->id}")->assertForbidden();
+        }
+    }
+
     public function test_assigned_officer_can_view_draft_event(): void
     {
         $officer = $this->userWithRole(UserRole::CHECK_IN_OFFICER);
@@ -444,20 +476,20 @@ class EventManagementTest extends TestCase
         }
     }
 
-    public function test_inactive_organization_published_events_are_not_publicly_discoverable(): void
+    public function test_inactive_or_suspended_organization_published_events_are_not_publicly_discoverable(): void
     {
-        $organization = Organization::factory()->create([
-            'status' => Organization::STATUS_INACTIVE,
-        ]);
-        $event = Event::factory()->create([
-            'organization_id' => $organization->id,
-            'status' => EventStatus::PUBLISHED,
-        ]);
+        foreach ([Organization::STATUS_INACTIVE, Organization::STATUS_SUSPENDED] as $status) {
+            $organization = Organization::factory()->create(['status' => $status]);
+            $event = Event::factory()->create([
+                'organization_id' => $organization->id,
+                'status' => EventStatus::PUBLISHED,
+            ]);
 
-        $this->getJson('/api/v1/events')
-            ->assertOk()
-            ->assertJsonMissing(['id' => $event->id]);
+            $this->getJson('/api/v1/events')
+                ->assertOk()
+                ->assertJsonMissing(['id' => $event->id]);
 
-        $this->getJson("/api/v1/events/{$event->id}")->assertForbidden();
+            $this->getJson("/api/v1/events/{$event->id}")->assertForbidden();
+        }
     }
 }

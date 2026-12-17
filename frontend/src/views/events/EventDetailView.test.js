@@ -159,6 +159,28 @@ describe('EventDetailView', () => {
     wrapper.unmount()
   })
 
+  it.each([
+    [401, 'Sesi Anda berakhir'],
+    [403, 'Akun Anda tidak memiliki izin'],
+    [404, 'Event tidak ditemukan'],
+  ])('shows a clear registration message for HTTP %i', async (status, message) => {
+    mockEvent(event())
+    const pinia = withUser(['STUDENT'])
+    const { wrapper } = await mountRoute(EventDetailView, '/events/1', pinia)
+
+    api.post.mockRejectedValueOnce({ response: { status, data: {} } })
+
+    const registerButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Daftar sekarang'))
+
+    await registerButton.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(message)
+    wrapper.unmount()
+  })
+
   it('does not repeat the registration request while one is in flight', async () => {
     mockEvent(event())
     const pinia = withUser(['STUDENT'])
