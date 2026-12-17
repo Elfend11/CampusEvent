@@ -235,6 +235,78 @@ class RegistrationTest extends TestCase
         $this->assertDatabaseMissing('tickets', ['registration_id' => $response->json('data.id')]);
     }
 
+    public function test_registration_uses_database_price_and_authenticated_user_not_payload_values(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $otherUser = $this->userWithRole(UserRole::STUDENT);
+        $event = $this->paidEvent(['ticket_price' => 25000]);
+
+        $response = $this->actingAs($student)
+            ->postJson('/api/v1/registrations', [
+                'event_id' => $event->id,
+                'user_id' => $otherUser->id,
+                'status' => RegistrationStatus::CONFIRMED->value,
+                'ticket_price' => 1,
+                'amount' => 1,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', RegistrationStatus::PENDING->value)
+            ->assertJsonPath('data.payment.amount', 25000);
+
+        $this->assertDatabaseHas('registrations', [
+            'id' => $response->json('data.id'),
+            'user_id' => $student->id,
+            'event_id' => $event->id,
+            'status' => RegistrationStatus::PENDING->value,
+        ]);
+        $this->assertDatabaseHas('payments', [
+            'registration_id' => $response->json('data.id'),
+            'amount' => 25000,
+        ]);
+        $this->assertDatabaseMissing('registrations', [
+            'user_id' => $otherUser->id,
+            'event_id' => $event->id,
+        ]);
+    }
+
+    public function test_registration_rejects_ticket_type_ids_not_supported_by_event_catalog(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $event = $this->freeEvent();
+        $otherEvent = $this->freeEvent();
+
+        $this->actingAs($student)
+            ->postJson('/api/v1/registrations', [
+                'event_id' => $event->id,
+                'ticket_type_id' => $otherEvent->id,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('ticket_type_id');
+
+        $this->assertDatabaseMissing('registrations', [
+            'user_id' => $student->id,
+            'event_id' => $event->id,
+        ]);
+    }
+
+    public function test_manipulated_event_id_is_checked_against_the_target_events_quota(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        $visibleEvent = $this->freeEvent(['capacity' => 1, 'sold_count' => 0]);
+        $targetEvent = $this->freeEvent(['capacity' => 1, 'sold_count' => 1]);
+
+        $this->actingAs($student)
+            ->postJson('/api/v1/registrations', ['event_id' => $targetEvent->id])
+            ->assertConflict();
+
+        $this->assertSame(0, $visibleEvent->fresh()->sold_count);
+        $this->assertSame(1, $targetEvent->fresh()->sold_count);
+        $this->assertDatabaseMissing('registrations', [
+            'user_id' => $student->id,
+            'event_id' => $targetEvent->id,
+        ]);
+    }
+
     public function test_duplicate_confirmed_registration_is_rejected(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);

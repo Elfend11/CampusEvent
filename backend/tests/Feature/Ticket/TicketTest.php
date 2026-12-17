@@ -128,6 +128,22 @@ class TicketTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_user_cannot_change_ticket_status_through_api_payload(): void
+    {
+        $student = $this->userWithRole(UserRole::STUDENT);
+        [, $registration] = $this->issueFreeTicket($student);
+        $ticketId = $registration['ticket']['id'];
+
+        $this->actingAs($student)
+            ->patchJson("/api/v1/tickets/{$ticketId}", ['status' => TicketStatus::USED->value])
+            ->assertMethodNotAllowed();
+
+        $this->assertDatabaseHas('tickets', [
+            'id' => $ticketId,
+            'status' => TicketStatus::ACTIVE->value,
+        ]);
+    }
+
     public function test_platform_admin_cannot_view_another_users_ticket(): void
     {
         $student = $this->userWithRole(UserRole::STUDENT);
